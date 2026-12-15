@@ -16,5 +16,6 @@ assert(nodes.detail.innerHTML.includes('&lt;img'));assert(!nodes.detail.innerHTM
 go('Directory'); query="orchid";list();assert(nodes.list.innerHTML.includes('Orchid Index'))
 go('Settings');assert(nodes.content.innerHTML.includes('Schedule')||nodes.content.innerHTML.includes('schedule'))
 go('Automation');assert(nodes.content.innerHTML.includes('Dry run'));go('Outbox');await loadPlan();assert(nodes.content.innerHTML.includes('Redwood Ledger'))
+go("Analytics");assert(nodes.content.innerHTML.includes("62.5%"));assert.equal(csvText().split(String.fromCharCode(10)).length,9);assert(!csvText().includes("@example.org"));data.items[0].broker="=1+2";assert(csvText().includes(String.fromCharCode(39)+"=1+2"));
 go('Activity');assert(nodes.content.innerHTML.includes('Submitted'))
 console.log("PASS dashboard demo simulation")},10)`)

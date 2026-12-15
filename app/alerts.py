@@ -175,6 +175,8 @@ def loop():
     while True:
         try:
             tick()
+            import updates
+            updates.daily()
         except (Exception,SystemExit):
             print('Notification check failed. Check local configuration.',flush=True)
         time.sleep(20)

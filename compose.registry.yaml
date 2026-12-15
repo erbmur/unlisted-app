@@ -1,6 +1,6 @@
 x-common: &common
 
-  image: ghcr.io/erbmur/unlisted-app:${UNLISTED_VERSION:-0.6.1}
+  image: ghcr.io/erbmur/unlisted-app:${UNLISTED_VERSION:-0.7.0}
   restart: unless-stopped
   read_only: true
   tmpfs: [/tmp]
