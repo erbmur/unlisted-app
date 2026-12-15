@@ -306,3 +306,47 @@ with tempfile.TemporaryDirectory() as temp, patch.dict(os.environ,FDB_HOME=temp,
         alerts.tick()
         assert stream.call_count==2 and not alerts.settings()
     print('PASS notification adapters, redaction, summary, review, failures, retry and disable')
+
+    import insights,updates
+    from datetime import date
+    today=date(2026,12,16)
+    def record(key,state,*history):
+        return dict(key=key,state=state,sent='2026-12-01',history=list(history))
+    rows=[record('a','done','2026-12-01  Reply: received.','2026-12-05  Reply: done.'),
+          record('a','sent','2026-12-02  Reply: unconfirmed.'),
+          record('b','bounced','2026-12-02  Reply: bounced.'),
+          record('c','no_record','2026-12-06  Reply: no_record.'),
+          record('d','form','2026-12-03  Reply: use_form.')]
+    metrics=insights.summary(rows,13,6,today,today)
+    assert metrics['average']==2.3 and metrics['median']==2 and metrics['samples']==3
+    assert metrics['contacted']==4 and metrics['responded']==3 and metrics['deleted']==1
+    assert metrics['missing']==1 and metrics['finish']=='2026-12-18'
+    assert rows[0]['days']==0 and rows[0]['reported']=='2026-12-05'
+    assert insights.summary([],0,6,today,today)['average'] is None
+    teststate=storage.load()
+    teststate['brokers'].update({k:dict(name=k,email='a@example.org') for k in ['eligible','excluded','app-1','b2b','alias','region']})
+    teststate['skip']=['excluded']
+    teststate['brokers']['b2b']['business']=True
+    teststate['brokers']['alias']['same_as']='eligible'
+    teststate['brokers']['region']['only']=['canada']
+    before=b.digest(teststate)
+    assert api.dashboard(teststate)['analytics']['remaining']==1
+    assert b.digest(teststate)==before
+    with patch.object(updates.httpx,'get') as get:
+        updates.daily()
+        get.assert_not_called()
+        get.return_value.json.return_value=dict(tag_name='v0.10.0')
+        api.action(dict(op='watchRelease',ref='on'))
+        updates.daily()
+        updates.daily()
+        get.assert_called_once()
+        assert get.call_args.args==(updates.SOURCE,) and updates.status()['available']
+        get.return_value.json.return_value=dict(tag_name='v0.7.0')
+        op('checkRelease')
+        assert not updates.status()['available']
+        get.side_effect=updates.httpx.ConnectError('offline')
+        op('checkRelease')
+        assert updates.status()['failed']
+        api.action(dict(op='watchRelease',ref='off'))
+        assert not updates.status()['automatic']
+    print('PASS analytics, contact forecast, immutable campaign and opt-in releases')

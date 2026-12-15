@@ -11,7 +11,7 @@ Track personal data removal requests from one private dashboard. Preview the let
   <img alt="Dashboard showing eight fictional removal requests, two reviews and the remaining daily allowance" src="docs/light.png">
 </picture>
 
-Try it offline by downloading [Unlisted-Demo.html](https://github.com/erbmur/unlisted-app/releases/download/v0.6.1/Unlisted-Demo.html) and opening it in a browser. The demo uses fictional records and disables changes.
+Try it offline by downloading [Unlisted-Demo.html](https://github.com/erbmur/unlisted-app/releases/download/v0.7.0/Unlisted-Demo.html) and opening it in a browser. The demo uses fictional records and disables changes.
 
 ## What it does
 
@@ -23,7 +23,17 @@ Try it offline by downloading [Unlisted-Demo.html](https://github.com/erbmur/unl
 
 **Before sending** consider whether the recipient is likely to hold your data. A directory entry does not establish that a broker has a record about you. Sending a letter discloses the information you include and the sending address. Check suggested classifications against Gmail. An advertising opt-out alone does not establish erasure.
 
-## Notifications in v0.6.1
+## Analytics and updates
+
+Choose **Analytics** to compare first sends, first matched replies and broker-reported deletions over 7, 30 or 90 days or the full campaign. Dates use the tracker's UTC calendar. Counts use one event of each type per request. Acknowledgements count as replies. Delivery reports, unconfirmed matches and unreadable mail do not. A missing log date contributes no timing sample. Time to first reply measures calendar days from first submission to processing the first matched reply, including same-day replies as zero.
+
+Rates use distinct contacted broker records. A broker contacted repeatedly can appear in multiple outcomes. A report of no record is separate from a deletion. The forecast estimates remaining first contacts by email at the configured limit, starting at the next full preparation day in London. It excludes skipped brokers, aliases, apps, unavailable or ineligible addresses and held drafts. Pauses, reminders, renewed requests and delivery failures can extend this estimate. It cannot predict when brokers will finish processing requests.
+
+Select a calendar date to open tracked deadlines and inspect the requests. **Export CSV** downloads all requests directly in the browser. The file contains broker names, references, dates, states and review flags. Store it privately.
+
+Under **Settings → Software updates**, choose **Check now** or enable daily checks. Both use the public GitHub latest-release endpoint. GitHub receives a normal web request from the server, without campaign details or tokens. Automatic checks default to off and run once per London day while the mail worker and master automation are active. An available release appears on the dashboard. No updates install automatically.
+
+## Notifications
 
 In Settings → Notifications, choose one trusted HTTP or HTTPS destination and save. The default is off. Use an HTTPS dashboard or SSH tunnel when entering secrets. Refresh Settings about 30 seconds after testing. The test contacts only the saved service. It never submits a removal request.
 
@@ -49,7 +59,7 @@ Use an x86-64 Linux host with rootful Docker, Compose v2, Bash, curl and OpenSSL
 
 ```bash
 mkdir unlisted-service && cd unlisted-service
-release=https://github.com/erbmur/unlisted-app/releases/download/v0.6.1
+release=https://github.com/erbmur/unlisted-app/releases/download/v0.7.0
 curl -fsSLO "$release/compose.registry.yaml"
 curl -fsSLO "$release/install.sh"
 less install.sh
@@ -73,7 +83,7 @@ Back up your deployment first, pause sending and let current jobs finish. Keep t
 
 If switching from a v0.3.0 source build, download the new compose.registry.yaml asset into your existing deployment folder. Use `docker compose -f compose.registry.yaml --profile mail` in place of `docker compose --profile mail` below. Keep using that file for future operations. Check your port binding and any local customisations first.
 
-Set UNLISTED_VERSION in the deployment .env to the desired compatible tag, for example 0.6.1. Run as your Docker administrator.
+Set UNLISTED_VERSION in the deployment .env to the desired compatible tag, for example 0.7.0. Run as your Docker administrator.
 
 ```bash
 docker compose --profile mail pull

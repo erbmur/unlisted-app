@@ -2,7 +2,7 @@
 const $=s=>document.querySelector(s),id=k=>$('#'+k),sample=null;
 const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let data,section='Overview',filter='All',page=0,query='',busy=false,timer;
-const paths={'Overview':'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z','Inbox':'M3 13l4-9h10l4 9v7H3z M3 13h5l2 3h4l2-3h5','Requests':'M3 5h18v14H3z M3 6l9 7 9-7','Review':'M12 3L2 21h20z M12 10v4 M12 17v.2','Outbox':'M3 11l18-8-7 18-3-8z M11 13L21 3','Automation':'M3 12a9 9 0 1 0 18 0a9 9 0 1 0-18 0 M12 6v6l4 3','Directory':'M3 21V4h12v17M15 9h6v12H3M7 8h4M7 12h4M7 16h4','Activity':'M2 12h5l3-9 4 18 3-9h5','Settings':'M4 7h7m4 0h5M4 17h3m4 0h9M11 4h4v6h-4zM7 14h4v6H7z'};
+const paths={'Overview':'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z','Inbox':'M3 13l4-9h10l4 9v7H3z M3 13h5l2 3h4l2-3h5','Requests':'M3 5h18v14H3z M3 6l9 7 9-7','Review':'M12 3L2 21h20z M12 10v4 M12 17v.2','Outbox':'M3 11l18-8-7 18-3-8z M11 13L21 3','Automation':'M3 12a9 9 0 1 0 18 0a9 9 0 1 0-18 0 M12 6v6l4 3','Directory':'M3 21V4h12v17M15 9h6v12H3M7 8h4M7 12h4M7 16h4','Analytics':'M4 20V9h3v11z M10 20V4h3v16z M16 20V12h3v8z','Activity':'M2 12h5l3-9 4 18 3-9h5','Settings':'M4 7h7m4 0h5M4 17h3m4 0h9M11 4h4v6h-4zM7 14h4v6H7z'};
 const group=r=>r.review.length?'Needs review':({done:'Deletion reported',no_record:'No record',sent:'Waiting',acknowledged:'Waiting',draft:'Draft'}[r.state]||'Other');
 const btn=(label,cmd,val='',cls='')=>`<button type="button" class="${cls}" data-c="${cmd}" data-v="${esc(val)}">${esc(label)}</button>`;
 const note=s=>{id('notice').textContent=s;id('notice').hidden=false;clearTimeout(timer);timer=setTimeout(()=>id('notice').hidden=true,6500)};
@@ -55,9 +55,11 @@ function render(){
  id('title').textContent=section==='Overview'?'Removal requests':section;
  id('nav').innerHTML=Object.entries(paths).map(([n,path])=>`<button data-c="nav" data-v="${n}" class="${section===n?'active':''}"><svg viewBox="0 0 24 24"><path d="${path}"/></svg>${n}${n==='Inbox'?'<i>'+data.items.filter(r=>r.thread.unread).length+'</i>':n==='Review'?'<i>'+s.manual_reviews+'</i>':''}</button>`).join('');
  id('banner').innerHTML=`<span class="pill ${s.delivery_paused?'warm':''}">${s.delivery_paused?'Delivery blocked':s.automatic_mode?'Sending enabled':'Sending off'}</span> &nbsp; ${sample?'Fictional examples • No live data':data.preview?'Setup mode · Sending locked':j?esc('Last job '+stamp(j.started)+' • '+j.stage):'No worker activity recorded'}`;
+ if(data.updates?.available)id("banner").innerHTML+=" "+btn("Update available · v"+data.updates.latest,"nav","Settings");
  id('foot').textContent=s.pending_emails+' outgoing emails queued · '+s.overdue+' overdue · Europe/London';
  if(section==='Overview')id('content').innerHTML=(data.preview&&!sample&&!data.items.length?'<div class="card actions"><h2>Set up your campaign</h2><p>Save your personal details, verify a dedicated Gmail account and refresh the directory in Settings. Run the activation command in the installation guide to start inbox monitoring. Sending stays off.</p>'+btn('Open settings','nav','Settings','primary')+'</div>':'')+overview();
  else if(section==='Inbox'||section==='Review')mailbox();
+ else if(section==='Analytics')id('content').innerHTML=analytics();
  else if(section==='Activity')id('content').innerHTML='<div class="card"><h2>Recent events</h2>'+events(200)+'</div>';
  else if(section==='Automation'){id('content').innerHTML=automation();countdown()}
  else if(section==='Outbox'&&!data.profile.email)id('content').innerHTML=btn('Set up your profile first','nav','Settings');
@@ -70,6 +72,66 @@ function render(){
  }
 }
 function field(key,label,val='',type='text',extra=''){return `<label>${label}<input type="${type}" name="${key}" value="${esc(val)}" ${extra}></label>`}
+let calMonth='', calDate='', windowDays=30;
+const isoDay=d=>d.toISOString().slice(0,10);
+const dayAt=s=>new Date(s+'T00:00:00Z');
+function trend(a){
+ const series=[['sent','Requests sent','#33998a'],['first','First replies','#659ae0'],['reported','Deletions reported','#df9b36']];
+ const end=dayAt(a.today), oldest=data.items.reduce((d,r)=>r.sent&&r.sent<d?r.sent:d,a.today);
+ const days=windowDays||Math.round((end-dayAt(oldest))/86400000)+1;
+ const width=Math.max(1,Math.ceil(days/14)), start=+end-(days-1)*86400000;
+ const bins=Array.from({length:Math.ceil(days/width)},(_,i)=>({from:isoDay(new Date(start+i*width*86400000)),to:isoDay(new Date(Math.min(+end,start+((i+1)*width-1)*86400000))),counts:[0,0,0]}));
+ for(const r of data.items)series.forEach(([key],i)=>{
+   if(r[key]){const bin=bins[Math.floor((dayAt(r[key])-start)/86400000/width)];if(bin&&r[key]<=a.today)bin.counts[i]++}
+ });
+ const peak=Math.max(1,...bins.flatMap(b=>b.counts));
+ const legend=series.map(([,name,color],i)=>`<span><i class="dot" style="background:${color}"></i> ${name} <b>${bins.reduce((sum,b)=>sum+b.counts[i],0)}</b></span>`).join('');
+ return `<div class="card"><div class="spread"><h2>Campaign history</h2><div class="flex">${[7,30,90,0].map(n=>btn(n?n+'d':'All','period',String(n),windowDays===n?'primary':'')).join('')}</div></div>
+ <div class="flex actions">${legend}</div><div class="plotScroll"><div class="plot" style="min-width:${bins.length*53}px">${bins.map(b=>{
+ const desc=b.from+' – '+b.to+' · '+series.map(([,name],i)=>name+' '+b.counts[i]).join(' · ');
+ return `<div class="bucket" tabindex="0" aria-label="${desc}" title="${desc}"><div>${series.map(([,name,color],i)=>`<i style="height:${100*b.counts[i]/peak}%;background:${color}"><b>${b.counts[i]||''}</b></i>`).join('')}</div><small>${b.from.slice(5)}</small></div>`
+ }).join('')}</div></div><small>${bins[0].from} – ${a.today} · ${width===1?'Daily':width+'-day groups'} · UTC tracker dates. Counts each request once per series.</small></div>`
+}
+function calendar(a){
+ const pending=data.items.filter(r=>r.due).sort((x,y)=>x.due.localeCompare(y.due));
+ if(!calMonth)calMonth=(pending[0]?.due||a.today).slice(0,7);
+ const first=dayAt(calMonth+'-01'), start=(first.getUTCDay()+6)%7;
+ const month=first.toLocaleDateString('en-GB',{month:'long',year:'numeric',timeZone:'UTC'});
+ const list=pending.filter(r=>r.due.startsWith(calDate||calMonth));
+ let cells=['Mo','Tu','We','Th','Fr','Sa','Su'].map(d=>'<small>'+d+'</small>').join('')+'<span></span>'.repeat(start);
+ for(let d=new Date(first);isoDay(d).startsWith(calMonth);d.setUTCDate(d.getUTCDate()+1)){
+  const k=isoDay(d), n=pending.filter(r=>r.due===k).length;
+  cells+=`<button type="button" data-c="deadline" data-v="${k}" aria-label="${k}, ${n} due" aria-pressed="${k===calDate}" class="${n?(k<a.today?'late':'due'):''}" ${n?'':'disabled'}>${d.getUTCDate()}${n?'<b>'+n+'</b>':''}</button>`
+ }
+ return `<div class="pair"><div class="card"><div class="spread"><h2>Deadlines</h2>${btn('Today','month','0')}</div><div class="spread actions">${btn('←','month','-1')}<b>${month}</b>${btn('→','month','1')}</div><div class="calendar">${cells}</div><p>Choose a highlighted day to see its requests. Amber marks overdue dates.</p></div>
+ <div class="card"><div class="spread"><h2>${calDate||month} · ${list.length} due</h2>${calDate?btn('Show month','deadline',''):''}</div><div class="agenda">${list.map(r=>`<button class="spread" data-c="open" data-v="${esc(r.ref)}"><b>${esc(r.broker)}</b><small>${r.due<a.today?'Overdue · ':''}${esc(r.due)}</small></button>`).join('')||'<p>No outstanding deadlines in this period.</p>'}</div></div></div>`
+}
+function analytics(){
+ const a=data.analytics, rate=n=>a.contacted?+(100*n/a.contacted).toFixed(1)+'%':'—';
+ const metrics=[['Brokers contacted',a.contacted,'Distinct broker records'],['Response rate',rate(a.responded),a.responded+' with a matched reply'],['Deletion rate',rate(a.deleted),a.deleted+' reported deletion'],['No record',rate(a.missing),a.missing+' reported no match']];
+ return `<div class="spread"><span>Outcomes across contacted brokers</span>${btn('Export CSV','csv','','primary')}</div>
+ <div class="stats">${metrics.map(([label,value,detail])=>`<div class="stat"><span>${label}</span><strong>${value}</strong><small>${detail}</small></div>`).join('')}</div>
+ ${trend(a)}
+ <div class="pair"><div class="card"><h2>Time to first reply</h2><p class="measure">${a.samples?a.average+' days average · '+a.median+' median':'No dated replies yet'}</p><small>${a.samples} requests · Includes acknowledgements. Excludes unverified matches, delays and bounces.</small></div>
+ <div class="card"><h2>First contact forecast</h2><p class="measure">${!data.profile.email?'Set up a profile first':a.runs?a.runs+' sending days · '+a.finish:'No eligible brokers left'}</p><small>${a.remaining} estimated email contacts left at ${data.config.limit} per day. Assumes daily sending with no holds or follow-ups. ${data.stats.automatic_mode?'':'Sending is off.'}</small></div></div>
+ ${calendar(a)}<small>Rates use distinct brokers. Repeat requests can produce overlapping outcomes. Deletions are broker reports. Missing reply dates are omitted from timing and history.</small>`
+}
+function csvText(){
+ const quote=v=>{let s=String(v??'').replace(/[\r\n\t]/g,' ');if(/^\s*[=+@-]/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"'};
+ return [['Broker','Reference','Status','Sent','First reply','Days to reply','Deletion reported','Due','Review'],...data.items.map(r=>[r.broker,r.ref,r.state,r.sent,r.first,r.days,r.reported,r.due,r.review.join(' | ')])].map(row=>row.map(quote).join(',')).join('\r\n')
+}
+function downloadCSV(){
+ const link=document.createElement('a');
+ link.href=URL.createObjectURL(new Blob(['\ufeff',csvText()],{type:'text/csv;charset=utf-8'}));
+ link.download='unlisted-'+data.analytics.today+'.csv';link.click();setTimeout(()=>URL.revokeObjectURL(link.href),30000)
+}
+function releases(){
+ const u=data.updates||{current:'0.7.0'};
+ return `<div class="card"><div class="spread"><h2>Software updates</h2><span class="pill">Installed v${esc(u.current)}</span></div>
+ <p>${u.failed?'Check failed. Try again later. ':''}${u.available?'Update available · v'+esc(u.latest):u.latest&&!u.failed?'Up to date':!u.checked?'No checks yet':''} ${u.checked?' · '+esc(stamp(u.checked)):''}</p>
+ <div class="flex">${btn('Check now','checkRelease')}${btn(u.automatic?'Disable daily checks':'Enable daily checks','watchRelease',u.automatic?'off':'on')}<a style="color:var(--accent)" href="https://github.com/erbmur/unlisted-app/releases/latest" target="_blank" rel="noreferrer">View release ↗</a></div>
+ <p>Checks contact GitHub without campaign data. Daily checks need the worker. Available updates appear on the dashboard. Installation stays manual.</p></div>`
+}
 function notifications(){
  const n=data.notifications||{provider:'off',at:'08:00',daily:true,review:true,failure:true};
  const check=(key,label)=>`<label><input style="width:auto" type="checkbox" name="${key}" ${n[key]?'checked':''}> ${label}</label>`;
@@ -107,8 +169,8 @@ function settings(){
  <form data-op="gmail" class="card" style="margin-top:16px"><h2>Gmail</h2><p>${data.connection?'Last verified '+esc(stamp(data.connection.date)):data.gmail?'Key stored • Test needed':'No key configured'}</p>
  ${data.preview?field('password','App password (leave blank to retest)','','password','autocomplete="new-password"')+'<p>Uses SMTP and IMAP login only. Stores the key on this host after success. Use HTTPS or an SSH tunnel.</p><button>Test and save</button>':btn('Check inbox','sync')}</form></div></div>
  <div class="pair"><div class="card"><h2>Snapshots</h2><p>Local records, including correspondence. Credentials are separate.</p>${btn('Create snapshot','backup')}${data.backups.map(x=>`<div class="event spread"><small>${esc(x)}</small>${data.preview?btn('Restore','restore',x):''}</div>`).join('')}</div>
- <div class="card"><h2>System</h2><p>Unlisted 0.6.1 · Read-only MCP and report key</p><code>SHA-256 · ${esc(data.fingerprint)}</code><div class="flex actions">${btn('Rotate key','rotate')}${btn('Refresh directory','refresh')}</div><p>Refreshing the registry may change brokers and draft recipients.</p></div></div>
- ${notifications()}<div class="card"><h2>Mailbox jobs</h2>${data.jobs.length?data.jobs.map(x=>'<details><summary>'+esc(stamp(x.started)+' • '+x.stage)+'</summary><pre>'+esc(JSON.stringify(x,null,2))+'</pre></details>').join(''):'No jobs recorded in this instance.'}</div>`
+ <div class="card"><h2>System</h2><p>Unlisted 0.7.0 · Read-only MCP and report key</p><code>SHA-256 · ${esc(data.fingerprint)}</code><div class="flex actions">${btn('Rotate key','rotate')}${btn('Refresh directory','refresh')}</div><p>Refreshing the registry may change brokers and draft recipients.</p></div></div>
+ ${releases()}${notifications()}<div class="card"><h2>Mailbox jobs</h2>${data.jobs.length?data.jobs.map(x=>'<details><summary>'+esc(stamp(x.started)+' • '+x.stage)+'</summary><pre>'+esc(JSON.stringify(x,null,2))+'</pre></details>').join(''):'No jobs recorded in this instance.'}</div>`
 }
 function show(html){id('detail').innerHTML=html;if(!id('modal').open)id('modal').showModal();id('modal').scrollTop=0}
 function broker(key){
@@ -214,6 +276,13 @@ document.addEventListener('click',e=>{
  if(c==='dry'||c==='reviewRun')return inspectRun(c==='reviewRun');
  if(c==='run'){let [day,hash]=v.split(':');return change(c,{day,hash})}
  if(c==='reload')return refresh();
+ if(c==='csv')return downloadCSV();
+ if(c==='period'){windowDays=Number(v);return render()}
+ if(c==='deadline'){calDate=calDate===v?'':v;return render()}
+ if(c==='month'){
+  const d=dayAt(calMonth+'-01');d.setUTCMonth(d.getUTCMonth()+Number(v));
+  calMonth=v==='0'?data.analytics.today.slice(0,7):isoDay(d).slice(0,7);calDate='';return render()
+ }
  if(c==='nav')return go(v);
  if(c==='metric')return v==='Settings'?go(v):go('Requests',v);
  if(c==='page'){page+=Number(v);return section==='Inbox'||section==='Review'?mailRows():list()}

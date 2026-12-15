@@ -29,6 +29,17 @@ window.addEventListener('load', async () => {
   const url = prefs.elements.namedItem('url');
   url.value = 'http://notify:8080/alerts';
   if (url.type !== 'url' || !url.checkValidity() || prefs.elements.namedItem('secret').type !== 'password') throw Error('Notification fields');
+  await click('nav button[data-v="Analytics"]');
+  if (document.querySelectorAll('.stat').length!==4 || !document.querySelector('.measure').textContent.includes('3 days')) throw Error('Analytics');
+  await click('button[data-c="period"][data-v="7"]');
+  if (document.querySelectorAll('.bucket').length!==7) throw Error('History');
+  await click('button[data-c="deadline"][data-v="2027-01-01"]');
+  if (document.querySelectorAll('.agenda button').length!==4) throw Error('Calendar');
+  await click('.agenda button');
+  if (!document.querySelector('dialog[open]')) throw Error('Request link');
+  document.querySelector('dialog').close();
+  await click('button[data-c="month"][data-v="-1"]');
+  if (!document.querySelector('.calendar') || document.documentElement.scrollWidth>innerWidth+1) throw Error('Calendar overflow');
   document.body.setAttribute('data-browser-check','passed');
 });
 </script>

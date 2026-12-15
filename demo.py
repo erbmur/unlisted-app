@@ -29,5 +29,10 @@ for i,r in enumerate(items):
         d['notes']=[dict(date='2026-12-07T11:00:00+00:00',text='Check whether their preferences page also covers deletion.')]
     last=(d['incoming'] or [{}])[-1]
     r['thread']=dict(count=len(d['incoming']),unread=sum(not m.get('read_local') for m in d['incoming']),last=last.get('recorded_at',last.get('date','')),subject=last.get('subject',''),sender=last.get('sender',''),notes=len(d.get('notes',[])))
+from app.insights import summary
+from datetime import date
+for row in items:
+    if row["state"]!="sent": row["history"].append("2026-12-05  Reply: "+{"form":"use_form","acknowledged":"received"}.get(row["state"],row["state"])+".")
+sample["analytics"]=summary(items,6,5,date(2026,12,16),date(2026,12,15))
 html=Path('app/index.html').read_text().replace('<link rel="icon" href="/icon.svg">','').replace('<link rel="stylesheet" href="/style.css">','<style>'+Path('app/style.css').read_text()+'</style>').replace('<script src="/desk.js"></script>','<script>'+Path('app/desk.js').read_text().replace('sample=null;', 'sample='+json.dumps(sample)+';')+'</script>')
 Path('Unlisted-Demo.html').write_text(html)
