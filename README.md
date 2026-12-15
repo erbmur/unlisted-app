@@ -11,7 +11,7 @@ Track personal data removal requests from one private dashboard. Preview the let
   <img alt="Dashboard showing eight fictional removal requests, two reviews and the remaining daily allowance" src="docs/light.png">
 </picture>
 
-Try it offline by downloading [Unlisted-Demo.html](https://github.com/erbmur/unlisted-app/releases/download/v0.7.0/Unlisted-Demo.html) and opening it in a browser. The demo uses fictional records and disables changes.
+Try it offline by downloading [Unlisted-Demo.html](https://github.com/erbmur/unlisted-app/releases/download/v0.8.0/Unlisted-Demo.html) and opening it in a browser. The demo uses fictional records and disables changes.
 
 ## What it does
 
@@ -22,6 +22,18 @@ Try it offline by downloading [Unlisted-Demo.html](https://github.com/erbmur/unl
 - Optionally connect a trusted read-only MCP client. No AI model or external scheduler is required.
 
 **Before sending** consider whether the recipient is likely to hold your data. A directory entry does not establish that a broker has a record about you. Sending a letter discloses the information you include and the sending address. Check suggested classifications against Gmail. An advertising opt-out alone does not establish erasure.
+
+## Local AI assistance
+
+Local AI is optional and disabled by default. The web container needs direct access to a trusted Ollama server on a private network. Use an installed local model that supports structured output. The server can see and retain the text you submit. Use a trusted network or HTTPS, and consider disabling Ollama cloud features on that server. Unlisted rejects public addresses, redirects and models marked as remote. It cannot verify what a server or reverse proxy does internally.
+
+1. In **Settings → Local AI**, enter the base URL (for example `http://spark:11434`). Use the address reachable from the container. Localhost refers to the web container.
+2. Select **Find models**, choose a model and select **Verify and enable**. Discovery and verification send no campaign content.
+3. Open a request with a stored incoming message. Expand **Review with local AI**. Edit the latest excerpt to remove anything sensitive. Redaction of profile details, quoted text, email addresses, links and numbers is best effort. Input is limited to 4,000 characters.
+4. Select **Analyse excerpt**. The request contains the reviewed text, a fixed prompt and model settings. The result is advisory. Check the original sender, request and message before relying on it.
+5. Edit any suggested reply and choose **Approve and save locally** to keep a private draft with the request. This replaces any earlier local draft. It is included in campaign backups. Copy the text into Gmail manually if appropriate. Check existing scheduled replies separately to avoid duplicates.
+
+The assistant cannot call tools, send mail, submit forms, mark deletions, close reviews or alter the outbox. It does not run during inbox sync, expose drafts to MCP or include private notes in its prompt. A changed conversation invalidates pending analysis and marks an older saved draft when the incoming messages change. Disable AI from Settings to remove the connection. Saved drafts remain until discarded. The offline demo uses a fixed illustrative response.
 
 ## Analytics and updates
 
@@ -59,7 +71,7 @@ Use an x86-64 Linux host with rootful Docker, Compose v2, Bash, curl and OpenSSL
 
 ```bash
 mkdir unlisted-service && cd unlisted-service
-release=https://github.com/erbmur/unlisted-app/releases/download/v0.7.0
+release=https://github.com/erbmur/unlisted-app/releases/download/v0.8.0
 curl -fsSLO "$release/compose.registry.yaml"
 curl -fsSLO "$release/install.sh"
 less install.sh
@@ -83,7 +95,7 @@ Back up your deployment first, pause sending and let current jobs finish. Keep t
 
 If switching from a v0.3.0 source build, download the new compose.registry.yaml asset into your existing deployment folder. Use `docker compose -f compose.registry.yaml --profile mail` in place of `docker compose --profile mail` below. Keep using that file for future operations. Check your port binding and any local customisations first.
 
-Set UNLISTED_VERSION in the deployment .env to the desired compatible tag, for example 0.7.0. Run as your Docker administrator.
+Set UNLISTED_VERSION in the deployment .env to the desired compatible tag, for example 0.8.0. Run as your Docker administrator.
 
 ```bash
 docker compose --profile mail pull

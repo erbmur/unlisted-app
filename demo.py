@@ -34,5 +34,8 @@ from datetime import date
 for row in items:
     if row["state"]!="sent": row["history"].append("2026-12-05  Reply: "+{"form":"use_form","acknowledged":"received"}.get(row["state"],row["state"])+".")
 sample["analytics"]=summary(items,6,5,date(2026,12,16),date(2026,12,15))
+sample["ai"]=dict(model="Offline example",endpoint="offline demo")
+for d in sample["details"].values():
+    if d["incoming"]: d["excerpt"]=d["incoming"][-1]["body"]
 html=Path('app/index.html').read_text().replace('<link rel="icon" href="/icon.svg">','').replace('<link rel="stylesheet" href="/style.css">','<style>'+Path('app/style.css').read_text()+'</style>').replace('<script src="/desk.js"></script>','<script>'+Path('app/desk.js').read_text().replace('sample=null;', 'sample='+json.dumps(sample)+';')+'</script>')
 Path('Unlisted-Demo.html').write_text(html)

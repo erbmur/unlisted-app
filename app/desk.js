@@ -72,6 +72,69 @@ function render(){
  }
 }
 function field(key,label,val='',type='text',extra=''){return `<label>${label}<input type="${type}" name="${key}" value="${esc(val)}" ${extra}></label>`}
+function aiSettings(){
+ const c=data.ai||{};
+ return `<form class="card" data-op="aiSave" id="aiSettings" autocomplete="off">
+ <div class="spread"><h2>Local AI · Ollama</h2><span class="pill">${c.model?'On demand':'Off'}</span></div>
+ <p>Review ambiguous replies with a model on your network. Only the excerpt you choose goes to the server. No automatic analysis or sending.</p>
+ <div class="pair"><div>${field('endpoint','Ollama base URL',c.endpoint||'','url','required placeholder="http://spark:11434"')}
+ <div class="actions">${btn('Find models','aiModels')}</div></div>
+ <div>${field('model','Installed model',c.model||'','text','required list="localModels" placeholder="Choose or type a model name"')}
+ <datalist id="localModels"></datalist><select id="modelPick" aria-label="Available models" hidden></select><small id="modelStatus" role="status">Use a trusted local server. HTTP is unencrypted.</small></div></div>
+ <div class="flex"><button class="primary">Verify and enable</button>${c.model?btn('Disable AI','aiOff'):''}</div></form>`
+}
+async function findModels(){
+ const status=id('modelStatus'),form=id('aiSettings');
+ status.textContent='Checking Ollama…';
+ try{
+  const endpoint=form.elements.endpoint.value;
+  const {models}=await api('/api/action',{op:'aiModels',endpoint});
+  if(form.elements.endpoint.value!==endpoint)return;
+  id('localModels').innerHTML=models.map(m=>'<option value="'+esc(m)+'"></option>').join('');
+  status.textContent=models.length?models.length+' local models found. Select one in the model field.':'No local models found.';
+  const pick=id('modelPick');
+  pick.innerHTML='<option value="">Choose an installed model…</option>'+models.map(m=>'<option value="'+esc(m)+'">'+esc(m)+'</option>').join('');
+  pick.hidden=!models.length;
+  pick.onchange=()=>{if(pick.value)form.elements.model.value=pick.value};
+  if(models.length)pick.focus()
+ }catch(e){status.textContent=e.message}
+}
+function aiPanel(d,ref){
+ const saved=d.suggestion,c=data.ai;
+ let panel=saved?`<div class="guidance"><b>Approved local draft · ${esc(stamp(saved.date))}</b>
+ <p>${d.stale?'New mail arrived. Review this older draft before using it.':'For manual use in Gmail. Nothing has been queued.'}</p>
+ <textarea id="approvedText" readonly rows="6" aria-label="Saved reply">${esc(saved.text)}</textarea>
+ <div class="flex actions">${btn('Select text','aiSelect')}${btn('Discard draft','aiDiscard',ref)}</div></div>`:'';
+ if(!d.incoming.length||!c?.model)return panel;
+ return panel+`<details class="guidance" id="aiPanel"><summary>Review with local AI · ${esc(c.model)}</summary>
+ <p>Latest saved reply only. Check the excerpt for personal information and remove quoted text. Redaction is approximate. This server may retain prompts.</p>
+ <label>Text to send to ${esc(c.endpoint)}<textarea rows="6" id="aiExcerpt" maxlength="4000">${esc(d.excerpt||'')}</textarea></label>
+ <div class="flex actions">${btn(sample?'Show example':'Analyse excerpt','aiAnalyse',ref,'primary')}<small>Up to 4,000 characters</small></div>
+ <div id="aiResult" aria-live="polite"></div></details>`
+}
+async function analyseReply(ref){
+ const result=id('aiResult'), input=id('aiExcerpt'), excerpt=input.value.trim();
+ if(!excerpt)throw Error('Enter the text to analyse.');
+ result.textContent='Waiting for the local model…';
+ input.readOnly=true;
+ try{
+  const a=sample?{summary:'The sender points to advertising preferences without confirming erasure.',next_step:'Check the official privacy page and ask for a separate erasure response.',reply:'Thank you for your response. Could you confirm whether my erasure request has been processed separately from the advertising opt-out?'}:
+    await api('/api/action',{op:'aiAnalyse',ref,revision:openedRevision,excerpt,destination:data.ai});
+  if(!result.isConnected||!id('modal').open)return;
+  result.innerHTML=`<h3>${sample?'Fictional example':'Model interpretation'}</h3><p>${esc(a.summary)}</p>
+    <b>Suggested next step</b><p>${esc(a.next_step)}</p>
+    <p>Check the original message and sender. AI can make mistakes. No status changes or sends.</p>
+    ${a.reply.trim()?`<label>Suggested reply<textarea id="aiDraft" maxlength="3000" rows="6">${esc(a.reply)}</textarea></label>
+    <p>Approval saves a private copy in this request and its backups. Check the Outbox separately to avoid duplicate replies.</p>
+    ${sample?'':btn('Approve and save locally','aiKeep',ref,'primary')}`:'<p>No reply suggested.</p>'}`
+ }catch(e){result.textContent=e.message}finally{input.readOnly=false}
+}
+document.addEventListener('input',e=>{
+ if(e.target.id==='aiExcerpt')id('aiResult').textContent='';
+ if(e.target.form?.id==='aiSettings'&&e.target.name==='endpoint'){
+  id('localModels').innerHTML='';id('modelPick').hidden=true;id('modelStatus').textContent='Find models at the new address.'
+ }
+});
 let calMonth='', calDate='', windowDays=30;
 const isoDay=d=>d.toISOString().slice(0,10);
 const dayAt=s=>new Date(s+'T00:00:00Z');
@@ -126,7 +189,7 @@ function downloadCSV(){
  link.download='unlisted-'+data.analytics.today+'.csv';link.click();setTimeout(()=>URL.revokeObjectURL(link.href),30000)
 }
 function releases(){
- const u=data.updates||{current:'0.7.0'};
+ const u=data.updates||{current:'0.8.0'};
  return `<div class="card"><div class="spread"><h2>Software updates</h2><span class="pill">Installed v${esc(u.current)}</span></div>
  <p>${u.failed?'Check failed. Try again later. ':''}${u.available?'Update available · v'+esc(u.latest):u.latest&&!u.failed?'Up to date':!u.checked?'No checks yet':''} ${u.checked?' · '+esc(stamp(u.checked)):''}</p>
  <div class="flex">${btn('Check now','checkRelease')}${btn(u.automatic?'Disable daily checks':'Enable daily checks','watchRelease',u.automatic?'off':'on')}<a style="color:var(--accent)" href="https://github.com/erbmur/unlisted-app/releases/latest" target="_blank" rel="noreferrer">View release ↗</a></div>
@@ -169,8 +232,8 @@ function settings(){
  <form data-op="gmail" class="card" style="margin-top:16px"><h2>Gmail</h2><p>${data.connection?'Last verified '+esc(stamp(data.connection.date)):data.gmail?'Key stored • Test needed':'No key configured'}</p>
  ${data.preview?field('password','App password (leave blank to retest)','','password','autocomplete="new-password"')+'<p>Uses SMTP and IMAP login only. Stores the key on this host after success. Use HTTPS or an SSH tunnel.</p><button>Test and save</button>':btn('Check inbox','sync')}</form></div></div>
  <div class="pair"><div class="card"><h2>Snapshots</h2><p>Local records, including correspondence. Credentials are separate.</p>${btn('Create snapshot','backup')}${data.backups.map(x=>`<div class="event spread"><small>${esc(x)}</small>${data.preview?btn('Restore','restore',x):''}</div>`).join('')}</div>
- <div class="card"><h2>System</h2><p>Unlisted 0.7.0 · Read-only MCP and report key</p><code>SHA-256 · ${esc(data.fingerprint)}</code><div class="flex actions">${btn('Rotate key','rotate')}${btn('Refresh directory','refresh')}</div><p>Refreshing the registry may change brokers and draft recipients.</p></div></div>
- ${releases()}${notifications()}<div class="card"><h2>Mailbox jobs</h2>${data.jobs.length?data.jobs.map(x=>'<details><summary>'+esc(stamp(x.started)+' • '+x.stage)+'</summary><pre>'+esc(JSON.stringify(x,null,2))+'</pre></details>').join(''):'No jobs recorded in this instance.'}</div>`
+ <div class="card"><h2>System</h2><p>Unlisted 0.8.0 · Read-only MCP and report key</p><code>SHA-256 · ${esc(data.fingerprint)}</code><div class="flex actions">${btn('Rotate key','rotate')}${btn('Refresh directory','refresh')}</div><p>Refreshing the registry may change brokers and draft recipients.</p></div></div>
+ ${releases()}${aiSettings()}${notifications()}<div class="card"><h2>Mailbox jobs</h2>${data.jobs.length?data.jobs.map(x=>'<details><summary>'+esc(stamp(x.started)+' • '+x.stage)+'</summary><pre>'+esc(JSON.stringify(x,null,2))+'</pre></details>').join(''):'No jobs recorded in this instance.'}</div>`
 }
 function show(html){id('detail').innerHTML=html;if(!id('modal').open)id('modal').showModal();id('modal').scrollTop=0}
 function broker(key){
@@ -247,6 +310,7 @@ async function openRow(ref){
  (blocked?'':(r.review.length?btn('Close review','resolve',ref):r.resolved?btn('Reopen review','reopen',ref):'')+(r.state==='form'?btn('Record form submission','form',ref):''))+btn('Broker details','broker',r.key)+'</div>'+
  (d.url?'<p>Directory website or policy page</p><code>'+esc(d.url)+'</code>':'')+
  '<h3>Conversation</h3><p>Newest saved messages first · All times are local to London.</p>'+timeline(d,r)+
+ aiPanel(d,ref)+
  (queued?'<h3>Outbox</h3>'+queued:'')+
  '<h3>Private notes</h3><p>Stored with this campaign and its backups. Never included in outgoing letters or MCP.</p>'+
  (d.notes||[]).slice().reverse().map(n=>'<div class="event"><small>'+esc(stamp(n.date))+'</small><div class="note">'+esc(n.text)+'</div></div>').join('')+
@@ -272,11 +336,26 @@ document.addEventListener('click',e=>{
  }
  let a=e.target.closest('[data-c]');if(!a)return;
  let {c,v}=a.dataset;
+ if(c==='aiAnalyse'){
+  if(!busy&&!a.disabled){
+   a.disabled=true;
+   analyseReply(v).catch(err=>note(err.message)).finally(()=>{a.disabled=false})
+  }
+  return
+ }
  guard(async()=>{
  if(c==='dry'||c==='reviewRun')return inspectRun(c==='reviewRun');
  if(c==='run'){let [day,hash]=v.split(':');return change(c,{day,hash})}
  if(c==='reload')return refresh();
  if(c==='csv')return downloadCSV();
+ if(c==='aiModels')return findModels();
+
+ if(c==='aiSelect'){id('approvedText').select();return}
+ if(c==='aiKeep'||c==='aiDiscard'){
+  if(!confirm(c==='aiKeep'?'Save this exact text locally, replacing any previous draft? Nothing will be queued or sent.':'Remove this local draft?'))return;
+  await api('/api/action',{op:c,ref:v,revision:openedRevision,destination:data.ai,text:id('aiDraft')?.value});
+  return openRow(v)
+ }
  if(c==='period'){windowDays=Number(v);return render()}
  if(c==='deadline'){calDate=calDate===v?'':v;return render()}
  if(c==='month'){

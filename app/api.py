@@ -23,6 +23,7 @@ server = FastMCP("Unlisted", stateless_http=True, json_response=True,
 import mode as b, automation, threads
 import alerts
 import insights, updates
+import local_ai
 snapshot=b.summary
 
 
@@ -116,7 +117,7 @@ def dashboard(s):
         row.update(thread=threads.summary(r),key=r['broker'],history=r.get('log',[]),resolved=bool(b.reasons(s,r) and not row['review']))
     skip=set(s.get('skip',[]))
     directory=sorted([dict(key=k,name=v['name'],email=bool(v.get('email')),excluded=k in skip) for k,v in s['brokers'].items()],key=lambda x:x['name'].lower())
-    return dict(analytics=insights.campaign(s,rows),updates=updates.status(),notifications=alerts.public(),automation=automation.health(),stats=b.summary(s),items=rows,brokers=directory,profile=profile,config=b.config(),
+    return dict(ai=local_ai.config(),analytics=insights.campaign(s,rows),updates=updates.status(),notifications=alerts.public(),automation=automation.health(),stats=b.summary(s),items=rows,brokers=directory,profile=profile,config=b.config(),
                 places={k:v[0] for k,v in person.laws.PLACES.items()},preview=locked(),backups=backups(),
                 gmail=(PRIVATE/'gmail-key').is_file(),connection=readfile(b.CONTROL/'checked.json'),
                 events=s.get('desk_log',[]),jobs=readfile(b.ROOT/'job-history.json',[]),
@@ -127,6 +128,8 @@ def ensure(ok,why):
 
 def action(d):
     op=d.get('op')
+    if op in ("aiModels","aiSave","aiOff"): return local_ai.configure(d)
+    if op=="aiAnalyse": return local_ai.analyse(d,lock)
     if op in ('pause','stop'):
         if op=='stop': (b.CONTROL/'master-paused').touch()
         (b.CONTROL/'run').unlink(missing_ok=True)
@@ -257,8 +260,19 @@ def action(d):
             r=s['requests'][ref]
             broker=s['brokers'][r['broker']]
             queue=[m for m in records.unsent(s) if m['ref']==ref]
+            if op in ('aiKeep','aiDiscard'):
+                if op=='aiKeep':
+                    local_ai.validate(s,d)
+                    text=d['text'].strip()
+                    ensure(0<len(text)<=3000,'Enter a reply of up to 3,000 characters.')
+                    r['desk_suggestion']=dict(text=text,source=local_ai.source(r),date=b.now().isoformat(timespec='seconds'))
+                else:
+                    ensure(d.get('revision')==threads.revision(r,queue),'Reopen the conversation first.')
+                    r.pop('desk_suggestion',None)
+                storage.save(s)
+                return dict(message='Local draft updated. Nothing queued.')
             if op=='detail':
-                return dict(revision=threads.revision(r,queue),notes=r.get('desk_notes',[]),
+                return dict(excerpt=local_ai.preview(s,r) if local_ai.config() else '',suggestion=r.get('desk_suggestion'),stale=r.get('desk_suggestion',{}).get('source')!=local_ai.source(r),revision=threads.revision(r,queue),notes=r.get('desk_notes',[]),
                             review=b.review(s,r),state=r['state'],history=r.get('log',[]),
                             resolved=bool(b.reasons(s,r) and not b.review(s,r)),subject=r.get('subject'),body=r.get('body'),sent=r.get('desk_out',[]),
                             incoming=r.get('desk_in',[]),url=addresses.form_url(broker),to=broker.get('email'),
