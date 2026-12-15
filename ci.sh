@@ -8,6 +8,7 @@ node --check app/desk.js
 python3 demo.py
 git diff --exit-code --stat -- Unlisted-Demo.html
 node test-demo.cjs
+if command -v google-chrome >/dev/null; then python3 test-browser.py; fi
 export DASH_PASSWORD=$(openssl rand -hex 32)
 export VIEW_KEY=$(openssl rand -hex 32)
 for file in compose.yaml compose.registry.yaml; do

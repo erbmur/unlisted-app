@@ -63,6 +63,8 @@ with tempfile.TemporaryDirectory() as temp, patch.dict(os.environ,FDB_HOME=temp,
         assert len(rpc.json()['result']['tools'])==5
         assert len(api.fdb_manual_actions()['items'])==4
         def act(op,**kw):
+            if op in ('form','resolve','reopen','approve','reject','revoke'):
+                kw['revision']=act('detail',ref=kw['ref'])['revision']
             response=c.post('/api/action',json=dict(op=op,**kw))
             assert response.is_success,response.text
             return response.json()
@@ -152,7 +154,7 @@ with tempfile.TemporaryDirectory() as temp, patch.dict(os.environ,FDB_HOME=temp,
     assert b.receiving() and not b.enabled()
     api.action(dict(op='mute'))
     assert not b.receiving()
-    api.action(dict(op='reject',ref=replyref,hash=token))
+    api.action(dict(op='reject',ref=replyref,hash=token,revision=api.action(dict(op='detail',ref=replyref))['revision']))
     assert not any(m['ref']==replyref and m['label']=='answer-review' for m in records.unsent(storage.load()))
     api.action(dict(op='prepare'))
     api.action(dict(op='enable'))
@@ -197,3 +199,53 @@ with tempfile.TemporaryDirectory() as temp, patch.dict(os.environ,FDB_HOME=temp,
     assert not api.locked() and not b.enabled()
     blocked()
     print('PASS clean campaign onboarding, verification and duplicate activation guards')
+
+with tempfile.TemporaryDirectory() as temp, patch.dict(os.environ,FDB_HOME=temp,VIEW_KEY='v'*40):
+    import threads
+    b.ROOT=b.CONTROL=api.PRIVATE=Path(temp)
+    s=storage.load()
+    person.set_profile(s,'Example Person',mailbase.ACCOUNT,'','','United Kingdom','uk','test@example.org',True)
+    s['brokers']['demo']=dict(name='Example Inc',email='privacy@example.org',website='')
+    r=tracker.prepare(s,1)[0]
+    ref=r['ref']
+    tracker.mark_sent(s,[ref])
+    r.update(state='form',via='form',desk_in=[dict(sender='test@example.org',date='2026-12-01',subject='Legacy',body='Old message')])
+    storage.save(s)
+    def op(name,**kw):
+        return api.action(dict(op=name,ref=ref,**kw))
+    def revision():
+        return op('detail')['revision']
+    assert threads.summary(r)['unread']==1
+    rev=revision()
+    op('read',revision=rev)
+    assert not op('dashboard')['items'][0]['thread']['unread']
+    try: op('resolve',revision=rev)
+    except ValueError: pass
+    else: raise AssertionError('stale close')
+    op('unread',revision=revision())
+    op('note',revision=revision(),text='Private note 735')
+    assert op('detail')['notes'][0]['text']=='Private note 735'
+    assert 'Private note 735' not in str([op('dashboard'),api.fdb_request_history(ref),api.fdb_requests(),api.fdb_manual_actions()])
+    assert 'Old message' not in str(op('dashboard'))
+    for bad in (' ', 'a'*1001):
+        try: op('note',revision=revision(),text=bad)
+        except ValueError: pass
+        else: raise AssertionError('invalid note')
+    op('resolve',revision=revision())
+    assert not op('detail')['review'] and not b.eligible(storage.load())
+    op('note',revision=revision(),text='Still local')
+    assert not op('detail')['review']
+    current=revision()
+    def inbound_sim(state,**kwargs):
+        row=state['requests'][ref]
+        return [jobs.inbound.read_message(state,state['profile'],{ref:row},set(),set(),ref,'domain',
+                b'From: Contact <privacy@example.org>\r\nSubject: A question\r\n\r\nPlease contact us.')]
+    with patch.object(jobs.inbound,'inbox',side_effect=inbound_sim),patch('smtplib.SMTP_SSL') as mail:
+        jobs.run(storage.load(),'dummy',540,False)
+        mail.assert_not_called()
+    assert op('detail')['review'] and op('detail')['incoming'][-1]['kind']=='unconfirmed'
+    try: op('form',revision=current)
+    except ValueError: pass
+    else: raise AssertionError('late reply allowed stale action')
+    assert op('detail')['state']=='form'
+    print('PASS legacy inbox, simulated IMAP reply, private notes, review reopening and stale action protection')

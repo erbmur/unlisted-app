@@ -33,8 +33,10 @@ def run(s,key,minute,live,manual=None):
             try:
                 msg=email.message_from_bytes(args[7],policy=email.policy.default)
                 part=msg.get_body(('plain','html'))
-                body=str(part.get_content())[:16000] if part else 'No text part'
-                entry=dict(subject=str(msg.get('subject',''))[:300],sender=str(msg.get('from',''))[:300],body=body,date=b.now().date().isoformat())
+                body=str(part.get_content()) if part else 'No text part'
+                entry=dict(subject=str(msg.get('subject',''))[:300],sender=str(msg.get('from',''))[:300],body=body[:16000],truncated=len(body)>16000,
+                           date=b.now().date().isoformat(),recorded_at=b.now().isoformat(timespec='seconds'),
+                           kind=result.get('kind','unknown'),read_local=False)
                 r['desk_in']=(r.get('desk_in',[])+[entry])[-10:]
             except Exception:
                 r.pop('desk_resolved',None)
