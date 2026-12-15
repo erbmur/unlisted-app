@@ -25,6 +25,10 @@ window.addEventListener('load', async () => {
   if (document.documentElement.scrollWidth > innerWidth+1) throw Error('Horizontal overflow');
   await click('nav button[data-v="Settings"]');
   if (document.querySelector('form[data-op="notifications"] select').value !== 'off') throw Error('Notifications must default off');
+  const prefs = document.querySelector('form[data-op="notifications"]');
+  const url = prefs.elements.namedItem('url');
+  url.value = 'http://notify:8080/alerts';
+  if (url.type !== 'url' || !url.checkValidity() || prefs.elements.namedItem('secret').type !== 'password') throw Error('Notification fields');
   document.body.setAttribute('data-browser-check','passed');
 });
 </script>

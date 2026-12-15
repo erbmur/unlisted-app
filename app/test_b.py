@@ -254,15 +254,18 @@ with tempfile.TemporaryDirectory() as temp, patch.dict(os.environ,FDB_HOME=temp,
     (b.CONTROL/'heartbeat').touch()
     assert alerts.public()['provider']=='off'
     opts=dict(at='08:00',review='on',failure='on',daily='on',secret='token-private')
-    for url in ('http://example.org','https://user:pw@example.org','https://example.org/#bad'):
+    for url in ('ftp://example.org','http://','http://user:pw@example.org','https://user:pw@example.org','https://example.org/#bad'):
         try: op('notifications',url=url,provider='webhook',**opts)
         except ValueError: pass
         else: raise AssertionError('unsafe URL')
     with patch.object(alerts.httpx,'stream') as stream:
         stream.return_value.__enter__.return_value.status_code=204
         for service in ('gotify','ntfy','webhook'):
-            op('notifications',url='https://example.org/private-path',provider=service,**opts)
-            assert 'token-private' not in str(alerts.public()) and 'private-path' not in str(alerts.public())
+            url='http://notify:8080/private-path'
+            op('notifications',url=url,provider=service,**opts)
+            assert 'token-private' not in str(alerts.public()) and alerts.public()['url']==url
+            op('notifications',url=url,provider=service,**dict(opts,secret=''))
+            assert alerts.settings()['secret']=='token-private'
             op('testAlert')
             alerts.tick()
             alerts.tick()
@@ -297,6 +300,8 @@ with tempfile.TemporaryDirectory() as temp, patch.dict(os.environ,FDB_HOME=temp,
         with patch('time.time',return_value=10**10):
             alerts.tick()
             assert stream.call_count==2
+        op('notifications',url='https://example.org/new',provider='webhook',**dict(opts,secret=''))
+        assert alerts.settings()['secret']==''
         op('notifications',provider='off')
         alerts.tick()
         assert stream.call_count==2 and not alerts.settings()
