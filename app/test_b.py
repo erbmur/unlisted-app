@@ -341,7 +341,7 @@ with tempfile.TemporaryDirectory() as temp, patch.dict(os.environ,FDB_HOME=temp,
         updates.daily()
         get.assert_called_once()
         assert get.call_args.args==(updates.SOURCE,) and updates.status()['available']
-        get.return_value.json.return_value=dict(tag_name='v0.7.0')
+        get.return_value.json.return_value=dict(tag_name='v0.8.0')
         op('checkRelease')
         assert not updates.status()['available']
         get.side_effect=updates.httpx.ConnectError('offline')
@@ -350,3 +350,76 @@ with tempfile.TemporaryDirectory() as temp, patch.dict(os.environ,FDB_HOME=temp,
         api.action(dict(op='watchRelease',ref='off'))
         assert not updates.status()['automatic']
     print('PASS analytics, contact forecast, immutable campaign and opt-in releases')
+
+    import local_ai,threading
+    from http.server import BaseHTTPRequestHandler,HTTPServer
+    calls=[]
+    class OllamaStub(BaseHTTPRequestHandler):
+        def log_message(self,*args): pass
+        def do_GET(self):
+            calls.append((self.path,None))
+            self.respond(dict(models=[dict(name='example:latest'),dict(name='remote:cloud'),
+                                      dict(name='hidden',remote_host='elsewhere')]))
+        def do_POST(self):
+            payload=json.loads(self.rfile.read(int(self.headers['Content-Length'])))
+            calls.append((self.path,payload))
+            if self.path=='/api/show':
+                self.respond(dict(capabilities=['completion']))
+            else:
+                self.respond(dict(message=dict(content=json.dumps(dict(
+                    summary='A preference form',next_step='Verify the sender',reply='Please clarify.')))))
+        def respond(self,d):
+            self.send_response(200)
+            self.end_headers()
+            self.wfile.write(json.dumps(d).encode())
+    def rejected_ai(name,**kw):
+        try: op(name,**kw)
+        except ValueError: return
+        raise AssertionError('AI action unexpectedly allowed')
+    assert not local_ai.config()
+    for bad in ('http://192.0.2.5','http://169.254.169.254','http://user:pass@localhost','file:///tmp','http://localhost/admin'):
+        rejected_ai('aiModels',endpoint=bad)
+    with HTTPServer(('127.0.0.1',0),OllamaStub) as server:
+        threading.Thread(target=server.serve_forever,daemon=True).start()
+        endpoint='http://127.0.0.1:'+str(server.server_port)
+        dest=dict(endpoint=endpoint,model='example:latest')
+        rejected_ai('aiAnalyse',destination=dest,revision=revision(),excerpt='test')
+        assert not calls
+        assert op('aiModels',endpoint=endpoint)['models']==['example:latest']
+        rejected_ai('aiSave',endpoint=endpoint,model='remote:cloud')
+        op('aiSave',**dest)
+        state=storage.load()
+        state['requests'][ref]['desk_in'][-1]['body']='Example Person test@example.org https://example.org/token '+ref+' Please confirm.'
+        storage.save(state)
+        excerpt=op('detail')['excerpt']
+        assert 'Please confirm.' in excerpt and not any(x in excerpt for x in ('@','Example Person','https',ref))
+        rev=revision()
+        opts=dict(revision=rev,destination=dest,excerpt='Please confirm.')
+        with patch('smtplib.SMTP_SSL') as mail:
+            out=op('aiAnalyse',**opts)
+            assert out['reply']=='Please clarify.' and calls[-1][0]=='/api/chat'
+            payload=calls[-1][1]
+            assert payload['messages'][1]==dict(role='user',content='Please confirm.')
+            assert 'Still local' not in str(payload) and ref not in str(payload) and 'tools' not in payload
+            assert storage.load()==state
+            op('aiKeep',revision=rev,destination=dest,text='Edited clarification')
+            assert op('detail')['suggestion']['text']=='Edited clarification'
+            assert records.unsent(storage.load())==records.unsent(state)
+            assert 'Edited clarification' not in str(api.fdb_request_history(ref))
+            mail.assert_not_called()
+        rejected_ai('aiAnalyse',**opts)
+        rev=revision()
+        def late(*args):
+            s=storage.load()
+            s['requests'][ref]['desk_in'].append(dict(body='New reply',date='2026-12-17'))
+            storage.save(s)
+            return dict(message=dict(content=json.dumps(out)))
+        with patch.object(local_ai,'verify'),patch.object(local_ai,'call',side_effect=late):
+            rejected_ai('aiAnalyse',revision=rev,destination=dest,excerpt='Old message')
+        assert op('detail')['stale']
+        rejected_ai('aiKeep',revision=rev,destination=dest,text='Stale reply')
+        op('aiDiscard',revision=revision())
+        op('aiOff')
+        assert not local_ai.config() and not op('detail')['suggestion']
+        server.shutdown()
+    print('PASS Ollama HTTP stub, opt-in, redaction, model selection, private draft, stale reply and no mail')

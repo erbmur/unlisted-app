@@ -16,6 +16,10 @@ window.addEventListener('load', async () => {
   await click('.thread');
   if (!document.querySelector('dialog[open] .incoming[open]')) throw Error('Thread closed');
   if (!document.querySelector('dialog[open] .note')) throw Error('Note missing');
+  await click("#aiPanel summary");
+  await click("button[data-c=aiAnalyse]");
+  if (!document.querySelector("#aiDraft")?.value.includes("erasure")) throw Error("AI sample missing");
+  if (document.querySelector("#aiPanel button[data-c=aiKeep]")) throw Error("Demo can save");
   document.querySelector('dialog').close();
   await click('button[data-v="Review"]');
   const filter = document.querySelector('#filter');
