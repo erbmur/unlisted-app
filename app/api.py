@@ -299,7 +299,7 @@ def error(msg,code=400): return JSONResponse({'error':msg},code)
 async def route(req):
     path=req.url.path
     if path=='/icon.svg': return Response((HERE/'icon.svg').read_bytes(),media_type='image/svg+xml')
-    if path=='/health': return JSONResponse({'ok':True,'version':'0.6.0'})
+    if path=='/health': return JSONResponse({'ok':True,'version':'0.6.1'})
     if path=='/': return HTMLResponse((HERE/'index.html').read_text())
     if path in ('/desk.js','/style.css'):
         return Response((HERE/path[1:]).read_text(),media_type='text/javascript' if path.endswith('js') else 'text/css')

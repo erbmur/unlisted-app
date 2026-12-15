@@ -78,9 +78,9 @@ function notifications(){
  <p>Send counts and alerts through the mail worker. Names, addresses and message text stay here. Pausing all automation stops notifications.</p>
  <div class="pair"><div>
  <label>Destination<select name="provider">${Object.entries({off:'Off · remove destination',gotify:'Gotify',ntfy:'ntfy',webhook:'JSON webhook'}).map(([k,v])=>`<option value="${k}" ${n.provider===k?'selected':''}>${v}</option>`).join('')}</select></label>
- ${field('url','HTTPS address','','password','autocomplete="new-password" placeholder="https://…"')}
+ ${field('url','Notification URL',n.url||'','url','autocomplete="off" spellcheck="false" placeholder="http:// or https://"')}
  ${field('secret','App or bearer token','','password','autocomplete="new-password"')}
- <p>Use a Gotify base URL and app token, an ntfy topic URL or a webhook URL. Tokens are optional for ntfy and webhooks. Leave both fields blank to keep a saved destination. Re-enter the token when entering a URL.</p>
+ <p>Use a Gotify base URL and app token, an ntfy topic URL or a webhook URL. Tokens are optional for ntfy and webhooks. Leave the token blank to keep it for the same URL and provider. Re-enter it if either changes.</p><p>HTTP sends alerts and tokens unencrypted. Use HTTPS on untrusted networks.</p>
  </div><div>
  ${check('review','New manual reviews')}${check('failure','Delivery and Gmail failures')}${check('daily','Previous day’s summary')}
  ${field('at','Summary time · London',n.at,'time','required')}
@@ -107,7 +107,7 @@ function settings(){
  <form data-op="gmail" class="card" style="margin-top:16px"><h2>Gmail</h2><p>${data.connection?'Last verified '+esc(stamp(data.connection.date)):data.gmail?'Key stored • Test needed':'No key configured'}</p>
  ${data.preview?field('password','App password (leave blank to retest)','','password','autocomplete="new-password"')+'<p>Uses SMTP and IMAP login only. Stores the key on this host after success. Use HTTPS or an SSH tunnel.</p><button>Test and save</button>':btn('Check inbox','sync')}</form></div></div>
  <div class="pair"><div class="card"><h2>Snapshots</h2><p>Local records, including correspondence. Credentials are separate.</p>${btn('Create snapshot','backup')}${data.backups.map(x=>`<div class="event spread"><small>${esc(x)}</small>${data.preview?btn('Restore','restore',x):''}</div>`).join('')}</div>
- <div class="card"><h2>System</h2><p>Unlisted 0.6.0 · Read-only MCP and report key</p><code>SHA-256 · ${esc(data.fingerprint)}</code><div class="flex actions">${btn('Rotate key','rotate')}${btn('Refresh directory','refresh')}</div><p>Refreshing the registry may change brokers and draft recipients.</p></div></div>
+ <div class="card"><h2>System</h2><p>Unlisted 0.6.1 · Read-only MCP and report key</p><code>SHA-256 · ${esc(data.fingerprint)}</code><div class="flex actions">${btn('Rotate key','rotate')}${btn('Refresh directory','refresh')}</div><p>Refreshing the registry may change brokers and draft recipients.</p></div></div>
  ${notifications()}<div class="card"><h2>Mailbox jobs</h2>${data.jobs.length?data.jobs.map(x=>'<details><summary>'+esc(stamp(x.started)+' • '+x.stage)+'</summary><pre>'+esc(JSON.stringify(x,null,2))+'</pre></details>').join(''):'No jobs recorded in this instance.'}</div>`
 }
 function show(html){id('detail').innerHTML=html;if(!id('modal').open)id('modal').showModal();id('modal').scrollTop=0}

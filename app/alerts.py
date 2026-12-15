@@ -24,7 +24,7 @@ def settings():
 def public():
     c = settings()
     last = read(b.CONTROL/'notification-status.json')
-    return dict(provider=c.get('provider', 'off'), at=c.get('at', '08:00'),
+    return dict(url=c.get('url', ''), provider=c.get('provider', 'off'), at=c.get('at', '08:00'),
                 **{k:c.get(k, True) for k in ('daily', 'review', 'failure')},
                 status=last.get('status') if last.get('id') == c.get('id') else None)
 
@@ -40,19 +40,19 @@ def configure(d, state):
     old = settings()
     url = d.get('url', '').strip()
     token = d.get('secret', '').strip()
-    if not url and provider == old.get('provider'):
+    if provider == old.get('provider') and (not url or url == old['url']):
         url = old['url']
         token = token or old['secret']
     try:
         parsed = urlsplit(url)
-        valid = (parsed.scheme == 'https' and parsed.hostname and parsed.port != 0
+        valid = (parsed.scheme in ('http', 'https') and parsed.hostname and parsed.port != 0
                  and parsed.username is None and not parsed.fragment
                  and len(url) <= 2048 and re.fullmatch(r'[!-~]+', url)
                  and chr(92) not in url and httpx.URL(url).host == parsed.hostname)
     except (ValueError, httpx.InvalidURL):
         valid = False
     if not valid:
-        raise ValueError('Enter a full HTTPS destination without embedded credentials or fragments.')
+        raise ValueError('Enter a full HTTP or HTTPS destination without embedded credentials or fragments.')
     if provider == 'gotify' and (not token or parsed.query):
         raise ValueError('Enter the Gotify base URL without a query and supply an app token.')
     if provider == 'ntfy' and (not parsed.path.strip('/') or parsed.query):
