@@ -1,0 +1,36 @@
+name: Public install check
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  check:
+    if: github.repository == 'erbmur/unlisted-app' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Verify anonymous download and clean installation
+        run: |
+          set -euo pipefail
+          version=$(cat VERSION)
+          dir=$(mktemp -d)
+          cd "$dir"
+          base="https://github.com/$GITHUB_REPOSITORY/releases/download/v$version"
+          for item in install.sh compose.registry.yaml Unlisted-Demo.html; do
+            curl -fsSLO "$base/$item"
+            cmp "$item" "$GITHUB_WORKSPACE/$item"
+          done
+          export DOCKER_CONFIG="$dir/empty"
+          mkdir "$DOCKER_CONFIG"
+          trap 'sudo env DOCKER_CONFIG="$DOCKER_CONFIG" docker compose --profile mail down || true' EXIT
+          sudo env DOCKER_CONFIG="$DOCKER_CONFIG" bash install.sh init
+          curl -fsS http://127.0.0.1:8790/health | jq -e --arg v "$version" '.ok and .version==$v'
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8790/api/dashboard)" = 401
+          sudo test ! -e control/enabled
+          sudo test ! -e control/cutover
+          if sudo bash install.sh init; then exit 1; fi
+          if sudo bash install.sh activate; then exit 1; fi
+          echo "Anonymous Docker install passed. Fresh instance is locked."
