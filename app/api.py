@@ -20,7 +20,7 @@ server = FastMCP("Unlisted", stateless_http=True, json_response=True,
                  transport_security=TransportSecuritySettings(enable_dns_rebinding_protection=False))
 
 
-import mode as b, automation
+import mode as b, automation, threads
 snapshot=b.summary
 
 
@@ -111,7 +111,7 @@ def dashboard(s):
     rows=b.rows(s)
     for row in rows:
         r=s['requests'][row['ref']]
-        row.update(key=r['broker'],history=r.get('log',[]),resolved=bool(b.reasons(s,r) and not row['review']))
+        row.update(thread=threads.summary(r),key=r['broker'],history=r.get('log',[]),resolved=bool(b.reasons(s,r) and not row['review']))
     skip=set(s.get('skip',[]))
     directory=sorted([dict(key=k,name=v['name'],email=bool(v.get('email')),excluded=k in skip) for k,v in s['brokers'].items()],key=lambda x:x['name'].lower())
     return dict(automation=automation.health(),stats=b.summary(s),items=rows,brokers=directory,profile=profile,config=b.config(),
@@ -244,9 +244,17 @@ def action(d):
             broker=s['brokers'][r['broker']]
             queue=[m for m in records.unsent(s) if m['ref']==ref]
             if op=='detail':
-                return dict(subject=r.get('subject'),body=r.get('body'),sent=r.get('desk_out',[]),
+                return dict(revision=threads.revision(r,queue),notes=r.get('desk_notes',[]),
+                            review=b.review(s,r),state=r['state'],history=r.get('log',[]),
+                            resolved=bool(b.reasons(s,r) and not b.review(s,r)),subject=r.get('subject'),body=r.get('body'),sent=r.get('desk_out',[]),
                             incoming=r.get('desk_in',[]),url=addresses.form_url(broker),to=broker.get('email'),
                             queue=[dict(m,hash=b.digest(m),approved=b.permit(s,m)) for m in queue])
+            if op in ('read','unread','note'):
+                message=threads.update(r,queue,d)
+                storage.save(s)
+                return dict(message=message)
+            if op in ('form','resolve','reopen','revoke','approve','reject'):
+                ensure(d.get('revision')==threads.revision(r,queue),'This conversation changed. Refresh and review it again.')
             ensure(s.get('gmail_uncertain',{}).get('ref')!=ref,'Uncertain delivery must be reconciled separately')
             if op=='form':
                 ensure(r['state']=='form','No open form')
@@ -284,7 +292,7 @@ def error(msg,code=400): return JSONResponse({'error':msg},code)
 async def route(req):
     path=req.url.path
     if path=='/icon.svg': return Response((HERE/'icon.svg').read_bytes(),media_type='image/svg+xml')
-    if path=='/health': return JSONResponse({'ok':True,'version':'0.4.0'})
+    if path=='/health': return JSONResponse({'ok':True,'version':'0.5.0'})
     if path=='/': return HTMLResponse((HERE/'index.html').read_text())
     if path in ('/desk.js','/style.css'):
         return Response((HERE/path[1:]).read_text(),media_type='text/javascript' if path.endswith('js') else 'text/css')

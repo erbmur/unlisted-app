@@ -2,7 +2,7 @@
 const $=s=>document.querySelector(s),id=k=>$('#'+k),sample=null;
 const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let data,section='Overview',filter='All',page=0,query='',busy=false,timer;
-const paths={'Overview':'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z','Requests':'M3 5h18v14H3z M3 6l9 7 9-7','Review':'M12 3L2 21h20z M12 10v4 M12 17v.2','Outbox':'M3 11l18-8-7 18-3-8z M11 13L21 3','Automation':'M3 12a9 9 0 1 0 18 0a9 9 0 1 0-18 0 M12 6v6l4 3','Directory':'M3 21V4h12v17M15 9h6v12H3M7 8h4M7 12h4M7 16h4','Activity':'M2 12h5l3-9 4 18 3-9h5','Settings':'M4 7h7m4 0h5M4 17h3m4 0h9M11 4h4v6h-4zM7 14h4v6H7z'};
+const paths={'Overview':'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z','Inbox':'M3 13l4-9h10l4 9v7H3z M3 13h5l2 3h4l2-3h5','Requests':'M3 5h18v14H3z M3 6l9 7 9-7','Review':'M12 3L2 21h20z M12 10v4 M12 17v.2','Outbox':'M3 11l18-8-7 18-3-8z M11 13L21 3','Automation':'M3 12a9 9 0 1 0 18 0a9 9 0 1 0-18 0 M12 6v6l4 3','Directory':'M3 21V4h12v17M15 9h6v12H3M7 8h4M7 12h4M7 16h4','Activity':'M2 12h5l3-9 4 18 3-9h5','Settings':'M4 7h7m4 0h5M4 17h3m4 0h9M11 4h4v6h-4zM7 14h4v6H7z'};
 const group=r=>r.review.length?'Needs review':({done:'Deletion reported',no_record:'No record',sent:'Waiting',acknowledged:'Waiting',draft:'Draft'}[r.state]||'Other');
 const btn=(label,cmd,val='',cls='')=>`<button type="button" class="${cls}" data-c="${cmd}" data-v="${esc(val)}">${esc(label)}</button>`;
 const note=s=>{id('notice').textContent=s;id('notice').hidden=false;clearTimeout(timer);timer=setTimeout(()=>id('notice').hidden=true,6500)};
@@ -53,10 +53,11 @@ function render(){
  let s=data.stats,j=s.last_job;
  id('mode').textContent=sample?'Interactive demo':data.preview?'Preview · Local copy':'Personal campaign';
  id('title').textContent=section==='Overview'?'Removal requests':section;
- id('nav').innerHTML=Object.entries(paths).map(([n,path])=>`<button data-c="nav" data-v="${n}" class="${section===n?'active':''}"><svg viewBox="0 0 24 24"><path d="${path}"/></svg>${n}${n==='Review'?'<i>'+s.manual_reviews+'</i>':''}</button>`).join('');
+ id('nav').innerHTML=Object.entries(paths).map(([n,path])=>`<button data-c="nav" data-v="${n}" class="${section===n?'active':''}"><svg viewBox="0 0 24 24"><path d="${path}"/></svg>${n}${n==='Inbox'?'<i>'+data.items.filter(r=>r.thread.unread).length+'</i>':n==='Review'?'<i>'+s.manual_reviews+'</i>':''}</button>`).join('');
  id('banner').innerHTML=`<span class="pill ${s.delivery_paused?'warm':''}">${s.delivery_paused?'Delivery blocked':s.automatic_mode?'Sending enabled':'Sending off'}</span> &nbsp; ${sample?'Fictional examples • No live data':data.preview?'Setup mode · Sending locked':j?esc('Last job '+stamp(j.started)+' • '+j.stage):'No worker activity recorded'}`;
  id('foot').textContent=s.pending_emails+' outgoing emails queued · '+s.overdue+' overdue · Europe/London';
  if(section==='Overview')id('content').innerHTML=(data.preview&&!sample&&!data.items.length?'<div class="card actions"><h2>Set up your campaign</h2><p>Save your personal details, verify a dedicated Gmail account and refresh the directory in Settings. Run the activation command in the installation guide to start inbox monitoring. Sending stays off.</p>'+btn('Open settings','nav','Settings','primary')+'</div>':'')+overview();
+ else if(section==='Inbox'||section==='Review')mailbox();
  else if(section==='Activity')id('content').innerHTML='<div class="card"><h2>Recent events</h2>'+events(200)+'</div>';
  else if(section==='Automation'){id('content').innerHTML=automation();countdown()}
  else if(section==='Outbox'&&!data.profile.email)id('content').innerHTML=btn('Set up your profile first','nav','Settings');
@@ -88,7 +89,7 @@ function settings(){
  <form data-op="gmail" class="card" style="margin-top:16px"><h2>Gmail</h2><p>${data.connection?'Last verified '+esc(stamp(data.connection.date)):data.gmail?'Key stored • Test needed':'No key configured'}</p>
  ${data.preview?field('password','App password (leave blank to retest)','','password','autocomplete="new-password"')+'<p>Uses SMTP and IMAP login only. Stores the key on this host after success. Use HTTPS or an SSH tunnel.</p><button>Test and save</button>':btn('Check inbox','sync')}</form></div></div>
  <div class="pair"><div class="card"><h2>Snapshots</h2><p>Local records, including correspondence. Credentials are separate.</p>${btn('Create snapshot','backup')}${data.backups.map(x=>`<div class="event spread"><small>${esc(x)}</small>${data.preview?btn('Restore','restore',x):''}</div>`).join('')}</div>
- <div class="card"><h2>System</h2><p>Unlisted 0.4.0 · Read-only MCP and report key</p><code>SHA-256 · ${esc(data.fingerprint)}</code><div class="flex actions">${btn('Rotate key','rotate')}${btn('Refresh directory','refresh')}</div><p>Refreshing the registry may change brokers and draft recipients.</p></div></div>
+ <div class="card"><h2>System</h2><p>Unlisted 0.5.0 · Read-only MCP and report key</p><code>SHA-256 · ${esc(data.fingerprint)}</code><div class="flex actions">${btn('Rotate key','rotate')}${btn('Refresh directory','refresh')}</div><p>Refreshing the registry may change brokers and draft recipients.</p></div></div>
  <div class="card"><h2>Mailbox jobs</h2>${data.jobs.length?data.jobs.map(x=>'<details><summary>'+esc(stamp(x.started)+' • '+x.stage)+'</summary><pre>'+esc(JSON.stringify(x,null,2))+'</pre></details>').join(''):'No jobs recorded in this instance.'}</div>`
 }
 function show(html){id('detail').innerHTML=html;if(!id('modal').open)id('modal').showModal();id('modal').scrollTop=0}
@@ -99,25 +100,87 @@ function broker(key){
 function letter(m,tag,extra=''){
  return `<details><summary>${esc(tag)}</summary><p>${esc(m.date||'')} ${esc(m.to||m.sender||'')}</p><b>${esc(m.subject)}</b><pre>${esc(m.body||'No body available')}</pre>${extra}</details>`
 }
+let openedRevision='';
+function advice(r){
+ const flags=r.review;
+ if(flags.includes('uncertain_delivery'))return ['Delivery uncertain','Check the exact reference in Gmail Sent before retrying. Delivery is blocked.'];
+ if(flags.includes('unconfirmed'))return ['Verify sender','The match could not be confirmed. Compare the sender and reference in Gmail before acting.'];
+ if(flags.includes('bounced')||r.state==='bounced')return ['Delivery failed','Check the original delivery report and the broker’s current contact details.'];
+ if(flags.includes('id_wall')||r.state==='id_wall')return ['Identity check','Review the identification request independently before providing documents.'];
+ if(r.state==='form'||flags.includes('use_form'))return ['Check form','Check what the form actually covers. An advertising opt-out alone does not confirm erasure. Only record a form you submitted.'];
+ if(flags.some(x=>/^(answer-|final-notice)/.test(x)))return ['Review draft','Check the recipient and exact text in the outbox before approving a reply.'];
+ if(flags.includes('redirected')||flags.includes('redirect'))return ['Check address','Verify the new contact independently. Redirected requests are held for review.'];
+ return ['Review','Check the original message and request history. Closing a review does not confirm deletion.'];
+}
+function mailbox(){
+ const inbox=section==='Inbox';
+ const choices=inbox?['All','Unread','Needs review']:['All','Check form','Verify sender','Delivery failed','Delivery uncertain','Review draft','Identity check','Check address','Review','Closed'];
+ const label=inbox?'Matched conversations':'Manual reviews';
+ const help=inbox?'Up to ten incoming messages per request. Read status is local to Unlisted. Dates show when messages were saved.':'Open a request to check the evidence and add a private note. Closed reviews can be reopened.';
+ id('content').innerHTML='<div class="card table mail"><div class="spread"><div><h2>'+label+'</h2><p>'+help+'</p></div>'+
+ (inbox&&!data.preview?btn('Sync inbox','sync'):'')+'</div><div class="spread"><input type="search" id="search" aria-label="Search conversations" placeholder="Broker, reference, sender or latest subject" value="'+esc(query)+'"><select id="filter" aria-label="Filter conversations">'+choices.map(x=>'<option '+(x===filter?'selected':'')+'>'+esc(x)+'</option>').join('')+'</select></div><div id="list"></div></div>';
+ id('search').oninput=e=>{query=e.target.value;page=0;mailRows()};
+ id('filter').onchange=e=>{filter=e.target.value;page=0;mailRows()};
+ mailRows()
+}
+function mailRows(){
+ const inbox=section==='Inbox';
+ const rows=data.items.filter(r=>{
+  const t=r.thread;
+  if(![r.broker,r.ref,t.sender,t.subject].join(' ').toLowerCase().includes(query.toLowerCase().trim()))return false;
+  if(inbox)return t.count&&(filter==='All'||(filter==='Unread'?t.unread:r.review.length));
+  return filter==='Closed'?r.resolved:r.review.length&&(filter==='All'||filter===advice(r)[0])
+ }).sort((a,b)=>b.thread.last.localeCompare(a.thread.last)||a.broker.localeCompare(b.broker));
+ page=Math.max(0,Math.min(page,Math.ceil(rows.length/12)-1));
+ id('list').innerHTML=(rows.slice(page*12,page*12+12).map(r=>{
+  const t=r.thread,action=r.review.length?advice(r)[0]:r.resolved?'Closed':group(r);
+  return '<button type="button" class="thread" data-c="open" data-v="'+esc(r.ref)+'"><span><b>'+esc(r.broker)+'</b><small>'+esc(r.ref)+(t.notes?' · '+t.notes+' notes':'')+'</small></span>'+
+   '<span><span class="subject">'+esc(t.count?t.subject||'No subject':'No saved message')+'</span><small>'+esc(t.count?t.sender:'Check Gmail using the reference')+'</small></span>'+
+   '<span><span class="pill '+(r.review.length?'warm':'')+'">'+esc(action)+'</span><small>'+esc(stamp(t.last))+'</small></span>'+
+   '<span>'+(t.unread?'<span class="pill">'+t.unread+' unread</span>':'›')+'</span></button>'
+ }).join('')||'<div class="empty">'+(query||filter!=='All'?'No matching conversations.':inbox?'No stored replies yet. Older requests may have history only.':'No outstanding reviews.')+'</div>')+
+ '<div class="spread"><small>'+rows.length+' conversations · Page '+(page+1)+'</small><div class="flex">'+(page?btn('← Previous','page','-1'):'')+(rows.length>(page+1)*12?btn('Next →','page','1'):'')+'</div></div>'
+}
+function timeline(d,r){
+ const all=[...d.sent.map(m=>({...m,fromBroker:false})),...d.incoming.map(m=>({...m,fromBroker:true}))];
+ const when=m=>m.recorded_at||m.date||r.sent||'';
+ all.sort((a,b)=>when(b).localeCompare(when(a))||Number(b.fromBroker)-Number(a.fromBroker));
+ const newest=all.find(m=>m.fromBroker);
+ return '<div class="conversation">'+all.map(m=>{
+  const label=m.fromBroker?'Incoming'+(m.kind?' · '+m.kind.replaceAll('_',' '):''):m.bounced?'Failed submission':m.imported?'Saved draft copy':'Submitted to Gmail';
+  return '<details class="'+(m.fromBroker?'incoming':'outgoing')+'" '+(m===newest?'open':'')+'><summary>'+esc(label)+'<small>'+esc(stamp(when(m)))+'</small></summary><p>'+esc(m.fromBroker?m.sender:m.to)+'</p><b>'+esc(m.subject)+'</b><pre>'+esc(m.body||'No text available')+'</pre>'+(m.truncated?'<p>Excerpt only. Read the full message in Gmail.</p>':'')+'</details>'
+ }).join('')+'</div>'+(!d.sent.length?letter(d,'Stored request text · original email unavailable'):'')+(!newest?'<p>No incoming message text stored. Check Gmail using the request reference.</p>':'')
+}
 async function openRow(ref){
- let r=data.items.find(x=>x.ref===ref),d=await api('/api/action',{op:'detail',ref});
- show(`<small>${esc(ref)}</small><h2>${esc(r.broker)}</h2><p>${esc(r.state)} · Sent ${esc(r.sent||'—')} · Due ${esc(r.due||'—')}</p>
- ${r.review.length?`<p class="pill warm">${esc(r.review.join(' · ').replaceAll('_',' '))}</p><p>Review the original message. A browser opt-out alone does not confirm erasure.</p>`:''}
- <div class="flex actions">${r.review.length?btn('Close review','resolve',ref):r.resolved?btn('Reopen review','reopen',ref):''}${r.state==='form'?btn('Record form submission','form',ref):''}${btn('Broker details','broker',r.key)}</div>
- ${d.url?'<p>Registry website or policy page</p><code>'+esc(d.url)+'</code>':''}
- <h3 style="margin-top:18px">Correspondence</h3>
- ${d.sent.map(m=>letter(m,m.bounced?'Failed submission':m.imported?'Matching saved .eml copy':'Submitted letter')).join('')}
- ${d.sent.length?'':letter(d,'Current stored text • original email unavailable')}
- ${d.incoming.map(m=>letter(m,'Incoming • '+m.date)).join('')||'<p>No incoming message text stored. Check Gmail using the request reference.</p>'}
- ${d.queue.map(m=>letter(m,'Queued • '+m.label+(m.approved?' • Approved':''),m.approved?btn('Revoke approval','revoke',ref):/^(answer-|final-notice)/.test(m.label)?data.preview?'<p>Approvals are locked in preview.</p>':btn('Approve for next dispatch','approve',ref+':'+m.hash)+' '+btn('Reject reply','reject',ref+':'+m.hash,'danger'):'')).join('')}
- <h3 style="margin-top:20px">History</h3>${r.history.slice().reverse().map(h=>'<div class="event">'+esc(h)+'</div>').join('')}`)
+ const row=data.items.find(x=>x.ref===ref),d=await api('/api/action',{op:'detail',ref});
+ const r={...row,...d,sent:row.sent};
+ openedRevision=d.revision||'';
+ const [title,tip]=advice(r),unread=d.incoming.some(m=>!m.read_local);
+ const blocked=r.review.includes('uncertain_delivery');
+ const queued=d.queue.map(m=>{
+  const actions=m.approved?btn('Revoke approval','revoke',ref):/^(answer-|final-notice)/.test(m.label)?data.preview?'<p>Approvals are locked in preview.</p>':btn('Approve for next dispatch','approve',ref+':'+m.hash)+' '+btn('Reject reply','reject',ref+':'+m.hash,'danger'):'';
+  return letter(m,'Queued · '+m.label+(m.approved?' · Approved':''),blocked?'':actions)
+ }).join('');
+ show('<small>'+esc(ref)+'</small><h2>'+esc(r.broker)+'</h2><p>'+esc(r.state)+' · Sent '+esc(r.sent||'—')+' · Due '+esc(r.due||'—')+'</p>'+
+ (r.review.length?'<div class="guidance"><b>'+esc(title)+'</b><p>'+esc(tip)+'</p><small>'+esc(r.review.join(' · ').replaceAll('_',' '))+'</small></div>':'')+
+ '<div class="flex actions">'+(d.incoming.length?btn(unread?'Mark read':'Mark unread',unread?'read':'unread',ref):'')+
+ (blocked?'':(r.review.length?btn('Close review','resolve',ref):r.resolved?btn('Reopen review','reopen',ref):'')+(r.state==='form'?btn('Record form submission','form',ref):''))+btn('Broker details','broker',r.key)+'</div>'+
+ (d.url?'<p>Directory website or policy page</p><code>'+esc(d.url)+'</code>':'')+
+ '<h3>Conversation</h3><p>Newest saved messages first · All times are local to London.</p>'+timeline(d,r)+
+ (queued?'<h3>Outbox</h3>'+queued:'')+
+ '<h3>Private notes</h3><p>Stored with this campaign and its backups. Never included in outgoing letters or MCP.</p>'+
+ (d.notes||[]).slice().reverse().map(n=>'<div class="event"><small>'+esc(stamp(n.date))+'</small><div class="note">'+esc(n.text)+'</div></div>').join('')+
+ '<form data-op="note"><input type="hidden" name="ref" value="'+esc(ref)+'"><label>Review note<textarea name="text" maxlength="1000" required rows="3" placeholder="What did you check? What still needs doing?"></textarea></label><button '+(sample?'disabled':'')+'>Save note</button></form>'+
+ '<h3>History</h3>'+r.history.slice().reverse().map(h=>'<div class="event">'+esc(h)+'</div>').join(''))
 }
 const prompts={reject:'Set this reply aside without sending it?',run:'Send these emails through Gmail now?',prepare:'Create real drafts for review? Sending stays paused.',form:'Record a form you already submitted? This updates the tracking deadline. No form is submitted here.',resolve:'Close this review? This does not confirm deletion or release a sending hold.',approve:'Queue this exact reply for the next enabled dispatch?',rotate:'Replace the key? Existing MCP and report clients will stop working.',enable:'Permit real Gmail submissions at the scheduled time?',restore:'Replace local records with this snapshot? Your current records will be backed up.',refresh:'Refresh from public registries? This can change contact addresses.',profile:'Save these details and regenerate pending letters?',exclude:'Change this broker’s inclusion in future automatic sends?'};
 async function change(op,vals={}){
  if(prompts[op]&&!confirm(prompts[op]))return;
+ if(['note','read','unread','resolve','reopen','form','approve','revoke','reject'].includes(op))vals.revision=openedRevision;
  let result=await api('/api/action',{op,...vals});
  id('modal').close();
  await refresh();
+ if(['note','read','unread'].includes(op))return openRow(vals.ref);
  if(result.token)show('<h2>New read-only key</h2><p>Copy it now. Update your MCP clients.</p><pre>'+esc(result.token)+'</pre>');
  else note(result.message||'Updated')
 }
@@ -135,7 +198,7 @@ document.addEventListener('click',e=>{
  if(c==='reload')return refresh();
  if(c==='nav')return go(v);
  if(c==='metric')return v==='Settings'?go(v):go('Requests',v);
- if(c==='page'){page+=Number(v);return list()}
+ if(c==='page'){page+=Number(v);return section==='Inbox'||section==='Review'?mailRows():list()}
  if(c==='open')return openRow(v);
  if(c==='broker')return broker(v);
  if(c==='exclude')return change(c,{key:v,excluded:!data.brokers.find(x=>x.key===v).excluded});

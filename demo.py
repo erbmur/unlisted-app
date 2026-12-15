@@ -13,5 +13,21 @@ for r in items:r['key']=r['broker']
 for row in sample['brokers']:row['key']=row['name']
 sample.update(preview=True,profile=dict(name='Jamie Example',email='privacy@example.org',email2='lookup@example.org',country='United Kingdom',place='uk'),places={'uk':'United Kingdom'},jobs=[],events=[],backups=[],fingerprint='example',config={'start':540,'limit':5},details={r['ref']:dict(subject='Privacy request',body='Please delete the records associated with my account and confirm the result.',sent=[],incoming=[dict(sender='contact@example.org',date='2026-12-05',subject='Your privacy request',body='You can review your advertising preferences on our website.')] if r['state']=='form' else [],queue=[]) for r in items})
 sample.update(automation=dict(master=False,receive=True,listener=False,worker=False,next=None,queued=[]),plan=dict(pending=[],batch=[],failed=[],tomorrow=[dict(key=n,broker=n,label="request",to="privacy@example.org",subject="Data removal request",body="Please remove my personal data and confirm the outcome.") for n in names[8:13]]))
+for i,r in enumerate(items):
+    d=sample['details'][r['ref']]
+    if i in (0,3,4,6,7):
+        d['sent']=[dict(date=r['sent'],subject=d['subject'],body=d['body'],to='privacy@example.org')]
+    if i in (3,4,6,7):
+        kind,subject,body={
+            'acknowledged':('received','Request received','We received your request and will respond after our review.'),
+            'done':('done','Your records have been removed','We have removed the records associated with your details.'),
+            'no_record':('no_record','No matching data','We could not find any matching records.')
+        }[r['state']]
+        d['incoming'].append(dict(date='2026-12-05',subject=subject,body=body,sender='service@example.org',kind=kind,read_local=i!=3))
+    if i==0:
+        d['incoming'][0].update(kind='use_form',recorded_at='2026-12-07T10:13:00+00:00')
+        d['notes']=[dict(date='2026-12-07T11:00:00+00:00',text='Check whether their preferences page also covers deletion.')]
+    last=(d['incoming'] or [{}])[-1]
+    r['thread']=dict(count=len(d['incoming']),unread=sum(not m.get('read_local') for m in d['incoming']),last=last.get('recorded_at',last.get('date','')),subject=last.get('subject',''),sender=last.get('sender',''),notes=len(d.get('notes',[])))
 html=Path('app/index.html').read_text().replace('<link rel="icon" href="/icon.svg">','').replace('<link rel="stylesheet" href="/style.css">','<style>'+Path('app/style.css').read_text()+'</style>').replace('<script src="/desk.js"></script>','<script>'+Path('app/desk.js').read_text().replace('sample=null;', 'sample='+json.dumps(sample)+';')+'</script>')
 Path('Unlisted-Demo.html').write_text(html)

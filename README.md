@@ -11,7 +11,7 @@ Track personal data removal requests from one private dashboard. Preview the let
   <img alt="Dashboard showing eight fictional removal requests, two reviews and the remaining daily allowance" src="docs/light.png">
 </picture>
 
-Try it offline by downloading [Unlisted-Demo.html](https://github.com/erbmur/unlisted-app/releases/download/v0.4.0/Unlisted-Demo.html) and opening it in a browser. The demo uses fictional records and disables changes.
+Try it offline by downloading [Unlisted-Demo.html](https://github.com/erbmur/unlisted-app/releases/download/v0.5.0/Unlisted-Demo.html) and opening it in a browser. The demo uses fictional records and disables changes.
 
 ## What it does
 
@@ -23,13 +23,21 @@ Try it offline by downloading [Unlisted-Demo.html](https://github.com/erbmur/unl
 
 **Before sending** consider whether the recipient is likely to hold your data. A directory entry does not establish that a broker has a record about you. Sending a letter discloses the information you include and the sending address. Check suggested classifications against Gmail. An advertising opt-out alone does not establish erasure.
 
+## Inbox and reviews in v0.5.0
+
+**Inbox** groups matched replies by request. Search by broker, reference, latest sender or latest subject. The badge counts conversations with unread messages. **Mark read** and **Mark unread** apply to the whole local thread and leave Gmail untouched. Existing saved messages start unread. The worker keeps up to ten incoming excerpts per request, each up to 16,000 characters. Attachments and remote images stay out of the dashboard.
+
+**Review** also includes requests with no stored email. Filter by the suggested next step, then open a request to compare incoming and outgoing correspondence, review a queued draft or record a completed form. An unconfirmed match is not proof of a broker response. Use **Closed** to find reviews you have dismissed. Closing a review does not confirm erasure or remove a sending hold. New replies can reopen it.
+
+Notes are stored in the local campaign and its backups. They are excluded from letters, activity summaries and MCP tools. If the conversation changes while you are reading, refresh before taking action. No mailbox rescan or data migration is needed when upgrading from v0.4.0. Previously processed messages with no stored body remain in Gmail only.
+
 ## Install on Linux
 
 Use an x86-64 Linux host with rootful Docker, Compose v2, Bash, curl and OpenSSL. The web service binds to loopback port 8790. Use an empty deployment folder separate from your source checkout. Existing installations should follow the upgrade instructions below.
 
 ```bash
 mkdir unlisted-service && cd unlisted-service
-release=https://github.com/erbmur/unlisted-app/releases/download/v0.4.0
+release=https://github.com/erbmur/unlisted-app/releases/download/v0.5.0
 curl -fsSLO "$release/compose.registry.yaml"
 curl -fsSLO "$release/install.sh"
 less install.sh
@@ -53,7 +61,7 @@ Back up your deployment first, pause sending and let current jobs finish. Keep t
 
 If switching from a v0.3.0 source build, download the new compose.registry.yaml asset into your existing deployment folder. Use `docker compose -f compose.registry.yaml --profile mail` in place of `docker compose --profile mail` below. Keep using that file for future operations. Check your port binding and any local customisations first.
 
-Set UNLISTED_VERSION in the deployment .env to the desired compatible tag, for example 0.4.0. Run as your Docker administrator.
+Set UNLISTED_VERSION in the deployment .env to the desired compatible tag, for example 0.5.0. Run as your Docker administrator.
 
 ```bash
 docker compose --profile mail pull

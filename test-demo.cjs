@@ -6,6 +6,13 @@ setTimeout(async()=>{
 assert(nodes.content.innerHTML.includes('Orchid Index'));
 go('Review');assert.equal((nodes.list.innerHTML.match(/data-c="open"/g)||[]).length,2)
 await openRow(data.items[0].ref);assert(nodes.detail.innerHTML.includes('contact@example.org'))
+assert(nodes.detail.innerHTML.includes('Check whether their preferences'));
+filter='Verify sender';mailRows();assert(nodes.list.innerHTML.includes('Blue Finch'));assert(!nodes.list.innerHTML.includes('Orchid Index'));
+go('Inbox');assert.equal((nodes.list.innerHTML.match(/data-c="open"/g)||[]).length,5);
+filter='Unread';mailRows();assert.equal((nodes.list.innerHTML.match(/data-c="open"/g)||[]).length,2);
+query='contact@example.org';mailRows();assert.equal((nodes.list.innerHTML.match(/data-c="open"/g)||[]).length,1);
+const fixture=data.details[data.items[0].ref];fixture.incoming[0].body='<img src=x onerror=alert(1)>';await openRow(data.items[0].ref);
+assert(nodes.detail.innerHTML.includes('&lt;img'));assert(!nodes.detail.innerHTML.includes('<img'));
 go('Directory'); query="orchid";list();assert(nodes.list.innerHTML.includes('Orchid Index'))
 go('Settings');assert(nodes.content.innerHTML.includes('Schedule')||nodes.content.innerHTML.includes('schedule'))
 go('Automation');assert(nodes.content.innerHTML.includes('Dry run'));go('Outbox');await loadPlan();assert(nodes.content.innerHTML.includes('Redwood Ledger'))

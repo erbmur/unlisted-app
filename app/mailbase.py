@@ -65,7 +65,7 @@ def deliver(state, approved, key, enabled):
                 state.pop('gmail_uncertain')
                 r=state['requests'][message['ref']]
                 r.pop('desk_approval',None)
-                r.setdefault('desk_out',[]).append({k:message[k] for k in ('subject','body','to','label')} | dict(date=day(),bounced=bounced))
+                r.setdefault('desk_out',[]).append({k:message[k] for k in ('subject','body','to','label')} | dict(date=day(),recorded_at=b.now().isoformat(timespec='seconds'),bounced=bounced))
                 b.note(state, message['ref']+(' bounced' if bounced else ' submitted to Gmail'))
                 sent(message, bounced)
             original(profile, [item], password, record)
