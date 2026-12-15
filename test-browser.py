@@ -23,6 +23,8 @@ window.addEventListener('load', async () => {
   filter.dispatchEvent(new Event('change'));
   if (document.querySelectorAll('.thread').length !== 1) throw Error('Filter failed');
   if (document.documentElement.scrollWidth > innerWidth+1) throw Error('Horizontal overflow');
+  await click('nav button[data-v="Settings"]');
+  if (document.querySelector('form[data-op="notifications"] select').value !== 'off') throw Error('Notifications must default off');
   document.body.setAttribute('data-browser-check','passed');
 });
 </script>

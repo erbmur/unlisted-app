@@ -46,6 +46,11 @@ def run(s,key,minute,live,manual=None):
     if missing:
         raise RuntimeError('INBOX unavailable')
     for event in events:
+        if event.get("kind")=="bounced": s["mail_bounces"]=s.get("mail_bounces",0)+1
+        totals=s.setdefault("reply_totals",{}).setdefault(day(),dict(replies=0,reported=0))
+        if event.get("kind") not in ("unconfirmed","unreadable","bounced","delayed"):
+            totals["replies"]+=1
+            totals["reported"]+=int(event.get("kind")=="done" and s["requests"].get(event.get("ref"),{}).get("state")=="done")
         r=s['requests'].get(event.get('ref'))
         kind=event.get('kind','unknown')
         if r:

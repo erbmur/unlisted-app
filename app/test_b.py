@@ -249,3 +249,55 @@ with tempfile.TemporaryDirectory() as temp, patch.dict(os.environ,FDB_HOME=temp,
     else: raise AssertionError('late reply allowed stale action')
     assert op('detail')['state']=='form'
     print('PASS legacy inbox, simulated IMAP reply, private notes, review reopening and stale action protection')
+
+    import alerts, json
+    (b.CONTROL/'heartbeat').touch()
+    assert alerts.public()['provider']=='off'
+    opts=dict(at='08:00',review='on',failure='on',daily='on',secret='token-private')
+    for url in ('http://example.org','https://user:pw@example.org','https://example.org/#bad'):
+        try: op('notifications',url=url,provider='webhook',**opts)
+        except ValueError: pass
+        else: raise AssertionError('unsafe URL')
+    with patch.object(alerts.httpx,'stream') as stream:
+        stream.return_value.__enter__.return_value.status_code=204
+        for service in ('gotify','ntfy','webhook'):
+            op('notifications',url='https://example.org/private-path',provider=service,**opts)
+            assert 'token-private' not in str(alerts.public()) and 'private-path' not in str(alerts.public())
+            op('testAlert')
+            alerts.tick()
+            alerts.tick()
+            stream.assert_called_once()
+            args,kw=stream.call_args
+            assert not kw['follow_redirects'] and 'token-private' not in args[1]
+            if service=='gotify':
+                assert args[1].endswith('/message') and kw['headers']['X-Gotify-Key']=='token-private'
+            else:
+                assert kw['headers']['Authorization']=='Bearer token-private'
+            stream.reset_mock()
+        s=storage.load()
+        s['requests'][ref]['manual_flags'].append('use_form')
+        s['requests'][ref]['desk_out']=[dict(date='2026-12-16',bounced=False)]
+        s['reply_totals']={'2026-12-16':dict(replies=3,reported=1)}
+        s['mail_bounces']=1
+        storage.save(s)
+        b.write(b.ROOT/'last-job.json',dict(stage='failed'))
+        with patch.object(b,'now',return_value=datetime(2026,12,17,8,0)):
+            alerts.tick()
+            alerts.tick()
+            payloads={call.kwargs['json']['event']:call.kwargs['json'] for call in stream.call_args_list}
+            assert set(payloads)=={'daily','review','bounce','mail'} and stream.call_count==4
+            assert payloads['daily']['counts']==dict(sent=1,replies=3,reported=1)
+            assert ref not in str(payloads) and '@' not in str(payloads)
+        stream.reset_mock()
+        stream.return_value.__enter__.return_value.status_code=302
+        (b.CONTROL/'listener-error').touch()
+        alerts.tick()
+        alerts.tick()
+        assert 'failed' in alerts.public()['status'] and stream.call_count==1
+        with patch('time.time',return_value=10**10):
+            alerts.tick()
+            assert stream.call_count==2
+        op('notifications',provider='off')
+        alerts.tick()
+        assert stream.call_count==2 and not alerts.settings()
+    print('PASS notification adapters, redaction, summary, review, failures, retry and disable')

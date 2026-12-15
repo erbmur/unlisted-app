@@ -21,6 +21,7 @@ server = FastMCP("Unlisted", stateless_http=True, json_response=True,
 
 
 import mode as b, automation, threads
+import alerts
 snapshot=b.summary
 
 
@@ -114,7 +115,7 @@ def dashboard(s):
         row.update(thread=threads.summary(r),key=r['broker'],history=r.get('log',[]),resolved=bool(b.reasons(s,r) and not row['review']))
     skip=set(s.get('skip',[]))
     directory=sorted([dict(key=k,name=v['name'],email=bool(v.get('email')),excluded=k in skip) for k,v in s['brokers'].items()],key=lambda x:x['name'].lower())
-    return dict(automation=automation.health(),stats=b.summary(s),items=rows,brokers=directory,profile=profile,config=b.config(),
+    return dict(notifications=alerts.public(),automation=automation.health(),stats=b.summary(s),items=rows,brokers=directory,profile=profile,config=b.config(),
                 places={k:v[0] for k,v in person.laws.PLACES.items()},preview=locked(),backups=backups(),
                 gmail=(PRIVATE/'gmail-key').is_file(),connection=readfile(b.CONTROL/'checked.json'),
                 events=s.get('desk_log',[]),jobs=readfile(b.ROOT/'job-history.json',[]),
@@ -134,6 +135,12 @@ def action(d):
     with lock,storage.one_at_a_time():
         s=storage.load()
         if op=='dashboard': return dashboard(s)
+        if op=='notifications': return alerts.configure(d,s)
+        if op=='testAlert':
+            c=alerts.settings()
+            ensure(c and b.master() and b.fresh('heartbeat'),'Save a destination and start the worker first.')
+            b.write(b.CONTROL/'notification-test.json',dict(id=c['id'],nonce=secrets.token_hex(16)))
+            return dict(message='Test queued. Refresh Settings in 30 seconds.')
         if op=='plan':
             ensure(s.get('profile'),'Save a profile in Settings first')
             return automation.plan(s)
@@ -292,7 +299,7 @@ def error(msg,code=400): return JSONResponse({'error':msg},code)
 async def route(req):
     path=req.url.path
     if path=='/icon.svg': return Response((HERE/'icon.svg').read_bytes(),media_type='image/svg+xml')
-    if path=='/health': return JSONResponse({'ok':True,'version':'0.5.0'})
+    if path=='/health': return JSONResponse({'ok':True,'version':'0.6.0'})
     if path=='/': return HTMLResponse((HERE/'index.html').read_text())
     if path in ('/desk.js','/style.css'):
         return Response((HERE/path[1:]).read_text(),media_type='text/javascript' if path.endswith('js') else 'text/css')
