@@ -1,0 +1,17 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" href="/icon.svg"><title>Unlisted</title>
+<link rel="stylesheet" href="/style.css">
+<body>
+<svg width="0" height="0" style="position:absolute"><symbol id="shield" viewBox="0 0 48 48">
+<rect width="48" height="48" rx="13" fill="#103438"/>
+<g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="4.2">
+<path d="M13 12v15a11 11 0 0 0 19 7.5" stroke="#9cf5d5"/>
+<path d="M35 27V12M11 37 37 11" stroke="#fff"/>
+</g></symbol></svg>
+<div id="login" hidden><form id="access" class="card"><div class="brand"><svg><use href="#shield"/></svg>Unlisted</div><h1>Sign in</h1><p>Take back your digital footprint.</p><label>Username<input name="user" autocomplete="username" value="admin" required></label><label>Password<input type="password" name="password" autocomplete="current-password" required></label><button class="primary">Sign in →</button></form></div>
+<div id="shell" hidden>
+<aside><div class="brand"><svg><use href="#shield"/></svg>Unlisted</div><nav id="nav"></nav><div id="asidefoot"><small>Unlisted  /  v0.4.0</small><button id="logout">Sign out</button></div></aside>
+<main><header><div><small id="mode"></small><h1 id="title"></h1></div><div class="flex"><button id="theme" title="Change colour theme"></button><button id="refresh">↻ Refresh</button></div></header>
+<div id="banner"></div><div id="content"></div>
+<footer id="foot"></footer></main></div>
+<dialog id="modal"><form method="dialog"><button class="close" aria-label="Close">×</button></form><div id="detail"></div></dialog>
+<div role="status" id="notice" hidden></div><script src="/desk.js"></script></body></html>

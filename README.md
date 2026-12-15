@@ -1,2 +1,74 @@
-# unlisted-app
-Self-hosted data broker removal requests with a review inbox, Gmail automation and read-only MCP tools.
+# Unlisted
+
+![Unlisted · Self-hosted data removal requests](docs/banner.svg)
+
+Track personal data removal requests from one private dashboard. Preview the letters, choose which brokers to contact, and review incoming replies before deciding what to do next.
+
+[Latest release](https://github.com/erbmur/unlisted-app/releases/latest) · [Operations](docs/operations.md) · [Security](SECURITY.md) · [Contributing](CONTRIBUTING.md)
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/dark.png">
+  <img alt="Dashboard showing eight fictional removal requests, two reviews and the remaining daily allowance" src="docs/light.png">
+</picture>
+
+Try it offline by downloading [Unlisted-Demo.html](https://github.com/erbmur/unlisted-app/releases/download/v0.4.0/Unlisted-Demo.html) and opening it in a browser. The demo uses fictional records and disables changes.
+
+## What it does
+
+- Browse a directory compiled from public registries and reviewed sources. Exclude individual brokers before contacting them.
+- Generate jurisdiction-specific requests and reminders. Inspect the outbox and preview tomorrow’s queue.
+- Monitor a dedicated Gmail inbox, track deadlines and identify replies that need human review.
+- Schedule one batch per London day with a limit of 1–20 attempts. The default is five. Sending starts disabled.
+- Optionally connect a trusted read-only MCP client. No AI model or external scheduler is required.
+
+**Before sending** consider whether the recipient is likely to hold your data. A directory entry does not establish that a broker has a record about you. Sending a letter discloses the information you include and the sending address. Check suggested classifications against Gmail. An advertising opt-out alone does not establish erasure.
+
+## Install on Linux
+
+Use an x86-64 Linux host with rootful Docker, Compose v2, Bash, curl and OpenSSL. The web service binds to loopback port 8790. Use an empty deployment folder separate from your source checkout. Existing installations should follow the upgrade instructions below.
+
+```bash
+mkdir unlisted-service && cd unlisted-service
+release=https://github.com/erbmur/unlisted-app/releases/download/v0.4.0
+curl -fsSLO "$release/compose.registry.yaml"
+curl -fsSLO "$release/install.sh"
+less install.sh
+sudo bash install.sh init
+sudo grep '^DASH_PASSWORD=' .env
+```
+
+Keep the password private. Open [the dashboard](http://127.0.0.1:8790) on the host. For a remote host, forward port 8790 from your own computer with `ssh -N -L 8790:127.0.0.1:8790 user@host`. Keep that connection open.
+
+1. Sign in as **admin**. Change the initial password in **Settings → Account**.
+2. Save your profile. Choose a jurisdiction, a dedicated Gmail sender and a different address for matching your records.
+3. Under **Gmail**, enter an app password for that dedicated mailbox and select **Test and save**. The connection test sends no messages.
+4. Select **Refresh directory** in Settings. Check **Directory** for recipients to exclude and **Automation → Dry run** for a preview.
+5. From the deployment folder run `sudo bash install.sh activate`. This starts inbox monitoring. Check for a successful sync in **Automation**.
+
+Use **Outbox → Prepare without sending** to stage letters. Inspect each one. **Enable sending** arms scheduled delivery of eligible standard letters, reminders and individually approved responses. **Run now** uses the daily dispatch after confirmation. A fresh sync precedes delivery. Pause sending whenever you need to review the queue.
+
+## Upgrade or roll back
+
+Back up your deployment first, pause sending and let current jobs finish. Keep the same directory, Compose project name, .env, private, control and data folders. **Do not run init or activate again.**
+
+If switching from a v0.3.0 source build, download the new compose.registry.yaml asset into your existing deployment folder. Use `docker compose -f compose.registry.yaml --profile mail` in place of `docker compose --profile mail` below. Keep using that file for future operations. Check your port binding and any local customisations first.
+
+Set UNLISTED_VERSION in the deployment .env to the desired compatible tag, for example 0.4.0. Run as your Docker administrator.
+
+```bash
+docker compose --profile mail pull
+docker compose --profile mail up -d --no-build --wait
+docker compose --profile mail ps
+```
+
+Check the inbox, request history and allowance before resuming. To roll back, pin the prior compatible image and repeat the commands. Reconcile Gmail Sent before restoring historical campaign data. See [operations](docs/operations.md) for recovery, password reset, MCP access and legacy FDB migration.
+
+## Privacy and limits
+
+This is a single-admin tool. It stores readable correspondence and Gmail credentials on your host. Secure the host and backups, use a private connection and never publish campaign folders. Gmail handles email and external registries receive directory refresh requests. Monitoring covers the inbox. Check spam and other folders manually. Templates and reply classifications can be wrong. Review sensitive requests yourself.
+
+## Credits and licence
+
+Unlisted is an independent project built on [gary23w/f-ck_data_brokers](https://github.com/gary23w/f-ck_data_brokers/tree/68d0d3afb1e8aed4a98a1af8d9a4e92a3d47ed11). The upstream project provides the registry, letter templates, tracking and mail processing. Unlisted adds the dashboard, access controls, scheduler, review workflow, Docker packaging and read-only MCP tools.
+
+[Unlisted MIT licence](LICENSE) · [Upstream MIT licence](docs/UPSTREAM-LICENSE) · [Upstream policy](https://github.com/gary23w/f-ck_data_brokers/blob/68d0d3afb1e8aed4a98a1af8d9a4e92a3d47ed11/policy.md)

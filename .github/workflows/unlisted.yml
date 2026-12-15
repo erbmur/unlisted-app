@@ -1,0 +1,59 @@
+name: Unlisted
+on:
+  push:
+    branches: ['**']
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - run: bash ci.sh
+  publish:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.repository == 'erbmur/unlisted-app'
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    concurrency: unlisted-release
+    permissions:
+      contents: write
+      packages: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Validate new version
+        run: |
+          version=$(cat VERSION)
+          [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          if git rev-parse -q --verify "refs/tags/v$version"; then exit 1; fi
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+      - name: Test the exact image to publish
+        run: bash ci.sh
+      - name: Publish package and release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          IMAGE: ghcr.io/erbmur/unlisted-app
+        run: |
+          set -euo pipefail
+          test "$(gh api repos/$GITHUB_REPOSITORY/commits/main --jq .sha)" = "$GITHUB_SHA"
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          trap 'docker logout ghcr.io' EXIT
+          docker tag unlisted:test "$IMAGE:$VERSION"
+          docker push "$IMAGE:$VERSION" | tee "$RUNNER_TEMP/push.log"
+          digest="$IMAGE@$(awk '/digest: sha256:/ {print $3}' "$RUNNER_TEMP/push.log" | tail -1)"
+          [[ $digest =~ @sha256:[a-f0-9]{64}$ ]]
+          docker pull "$IMAGE:$VERSION"
+          docker pull "$digest"
+          test "$(docker image inspect -f '{{.RootFS.Layers}}' "$digest")" = "$(docker image inspect -f '{{.RootFS.Layers}}' unlisted:test)"
+          test "$(docker image inspect -f '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$digest")" = "$GITHUB_SHA"
+          gh release create "v$VERSION" compose.registry.yaml install.sh Unlisted-Demo.html --target "$GITHUB_SHA" --title "Unlisted v$VERSION" --notes "Linux amd64 image $IMAGE:$VERSION. Verified digest $digest. See README for deployment and rollback."
+          docker tag unlisted:test "$IMAGE:latest"
+          docker push "$IMAGE:latest"

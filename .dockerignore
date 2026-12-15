@@ -1,0 +1,9 @@
+*
+!app
+!app/*.py
+!app/index.html
+!app/*.js
+!app/*.css
+**/__pycache__
+!app/icon.svg
+!LICENSE

@@ -1,0 +1,37 @@
+x-common: &common
+
+  image: ghcr.io/erbmur/unlisted-app:${UNLISTED_VERSION:-0.4.0}
+  restart: unless-stopped
+  read_only: true
+  tmpfs: [/tmp]
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+services:
+  web:
+    <<: *common
+    environment:
+      DASH_PASSWORD: ${DASH_PASSWORD:?Run setup.sh}
+      SECURE_COOKIE: ${SECURE_COOKIE:-0}
+      VIEW_KEY: ${VIEW_KEY:?Run setup.sh}
+      DAILY_LIMIT: ${DAILY_LIMIT:-5}
+    ports: ["${BIND_IP:-127.0.0.1}:8790:8787"]
+    volumes:
+      - ./data:/data
+      - ./control:/control
+      - ./private:/private
+    healthcheck:
+      test: ["CMD","python","-c","import urllib.request;urllib.request.urlopen('http://127.0.0.1:8787/health',timeout=4)"]
+      interval: 20s
+      timeout: 6s
+      retries: 3
+  worker:
+    <<: *common
+    profiles: [mail]
+    command: ["python","-u","scheduler.py"]
+    environment:
+      GMAIL_USER: ${GMAIL_USER:-}
+      DAILY_LIMIT: ${DAILY_LIMIT:-5}
+    volumes:
+      - ./data:/data
+      - ./control:/control
+      - ./private/gmail-key:/run/gmail-key:ro

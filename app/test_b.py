@@ -1,0 +1,199 @@
+import os,tempfile,sys
+from unittest.mock import patch
+from datetime import datetime
+from pathlib import Path
+from starlette.testclient import TestClient
+os.environ.update(GMAIL_USER="example@gmail.com",DAILY_LIMIT="5",DASH_PASSWORD="a"*40)
+import scheduler
+import mode as b, api, jobs, mailbase
+from fuck_data_brokers import storage,person,tracker,records
+
+with tempfile.TemporaryDirectory() as temp, patch.dict(os.environ,FDB_HOME=temp,VIEW_KEY='v'*40,JOB_KEY='j'*40), patch('smtplib.SMTP_SSL') as smtp, patch.object(jobs.inbound,'inbox',return_value=[]) as inbox, patch('time.sleep'):
+    api.PRIVATE=b.ROOT=b.CONTROL=Path(temp)
+    b.now=lambda:datetime(2026,12,16,9,30)
+    mail=smtp.return_value.__enter__.return_value
+    mail.send_message.return_value={}
+    s=storage.load()
+    person.set_profile(s,'Test Example',mailbase.ACCOUNT,'','','United Kingdom','uk','test@example.org',True)
+    for i in range(20):
+        s['brokers'][str(i)]=dict(name='Example '+str(i),email=f'help{i}@example.org',website='')
+    made=tracker.prepare(s,6)
+    tracker.mark_sent(s,[r['ref'] for r in made])
+    made[0].update(state='form',via='form')
+    made[1].update(state='draft')
+    made[2].update(state='answered')
+    records.queue(s,s['profile'],s['brokers'][made[2]['broker']],made[2]['ref'],'answer-review','manual','never')
+    made[3]['due_at']=1
+    made[4]['due_at']=1
+    inbox.return_value=[dict(ref=made[4]['ref'],kind='unconfirmed')]
+    jobs.run(s,'dummy',570,False)
+    mail.send_message.assert_not_called()
+    (b.CONTROL/'cutover').touch()
+    (b.CONTROL/'enabled').touch()
+    assert scheduler.slot(datetime(2026,12,16,9,15))
+    assert not scheduler.slot(datetime(2026,12,16,10,15))
+    jobs.run(s,'dummy',570,False)
+    mail.send_message.assert_not_called()
+    jobs.run(s,'dummy',540,True)
+    mail.send_message.assert_not_called()
+    inbox.side_effect=OSError(101,'offline')
+    try: jobs.run(s,'dummy',570,True)
+    except OSError: pass
+    mail.send_message.assert_not_called()
+    inbox.side_effect=None
+    result=jobs.run(s,'dummy',570,True)
+    assert result['accepted']==5 and b.remaining(storage.load())==0,result
+    assert mail.send_message.call_args_list[0].args[0]['Subject'].startswith('Re:')
+    for i in (0,1,2,4):
+        assert all(made[i]['ref'] not in call.args[0]['Subject'] for call in mail.send_message.call_args_list)
+    jobs.run(s,'dummy',570,True)
+    assert mail.send_message.call_count==5
+    (b.CONTROL/"cutover").unlink()
+    api.account.initialize(api.PRIVATE)
+    with TestClient(api.app) as c:
+        headers={'Authorization':'Bearer '+'j'*40}
+        assert c.post('/tick').status_code==404
+        assert c.get('/api/dashboard').status_code==401
+        c.headers.update({'x-desk':'1'})
+        assert c.post('/login',json=dict(user='admin',password='a'*40)).status_code==200
+        assert c.get('/api/dashboard').json()['stats']['remaining_today']==0
+        assert c.get('/report',headers={'Authorization':'Bearer '+'v'*40}).status_code==200
+        assert c.post('/mcp',headers=headers).status_code==401
+        rpc=c.post('/mcp',headers={'Authorization':'Bearer '+'v'*40,'Accept':'application/json, text/event-stream'},json={'jsonrpc':'2.0','id':1,'method':'tools/list','params':{}})
+        assert len(rpc.json()['result']['tools'])==5
+        assert len(api.fdb_manual_actions()['items'])==4
+        def act(op,**kw):
+            response=c.post('/api/action',json=dict(op=op,**kw))
+            assert response.is_success,response.text
+            return response.json()
+        ref=made[0]['ref']
+        assert act('detail',ref=ref)['incoming']==[]
+        act('resolve',ref=ref)
+        assert len(api.fdb_manual_actions()['items'])==3
+        act('reopen',ref=ref)
+        snap=act('backup')['name']
+        act('form',ref=ref)
+        assert storage.load()['requests'][ref]['state']=='sent'
+        act('pause')
+        act('restore',name=snap)
+        assert storage.load()['requests'][ref]['state']=='form'
+        act('exclude',key='1',excluded=True)
+        assert '1' in storage.load()['skip']
+        act('schedule',time='11:30',limit=8)
+        assert b.start()==690 and b.limit()==8
+        assert scheduler.slot(datetime(2026,12,16,11,45))
+        assert c.post('/api/action',json={'op':'enable'}).status_code==400
+        assert c.get('/desk.js').status_code==200 and c.get('/style.css').status_code==200
+        assert c.post('/api/action',headers={'x-desk':'no'},json={'op':'backup'}).status_code==403
+        replyref=made[2]['ref']
+        token=act('detail',ref=replyref)['queue'][0]['hash']
+        assert c.post('/api/action',json={'op':'approve','ref':replyref,'hash':token}).status_code==400
+        (b.CONTROL/'cutover').touch()
+        act('approve',ref=replyref,hash=token)
+        assert any(m['ref']==replyref for m in b.eligible(storage.load()))
+        state=storage.load()
+        state['mail'][0]['body']='modified'
+        assert not any(m['ref']==replyref for m in b.eligible(state))
+        act('revoke',ref=replyref)
+        assert not any(m['ref']==replyref for m in b.eligible(storage.load()))
+        (b.CONTROL/'cutover').unlink()
+        with patch.object(mailbase,'check'):
+            act('gmail',password='a'*16)
+        assert 'a'*16 not in c.get('/api/dashboard').text
+        act('rotate')
+        assert c.get('/report',headers={'Authorization':'Bearer '+'v'*40}).status_code==401
+        c.post('/logout',json={})
+        assert c.get('/api/dashboard').status_code==401
+        c.headers.update({'x-desk':'1'})
+        import account
+        def sign(pw):
+            return c.post('/login',json={'user':'admin','password':pw}).status_code
+        old='a'*40
+        new='A new long passphrase for testing 🔒'
+        def change(current=old,password=new,confirm=new):
+            return c.post('/api/password', json=dict(current=current,new=password,confirm=confirm)).status_code
+        assert change()==401
+        assert sign(old)==200
+        other=c.cookies['desk']
+        assert sign(old)==200
+        assert change('bad')==403 and change(old,'short','short')==400
+        assert change(old,new,'typo')==400 and change(old,old,old)==400
+        assert c.post('/api/password',headers={'x-desk':'0'},json={}).status_code==403
+        before=[(api.PRIVATE/k).read_bytes() for k in ('view-key','gmail-key','state.json')]
+        assert change()==200
+        assert c.get('/api/dashboard').status_code==401
+        assert c.get('/api/dashboard',headers={'Cookie':'desk='+other}).status_code==401
+        assert sign(old)==401
+        account.initialize(api.PRIVATE)
+        assert sign(new)==200
+        assert new not in (api.PRIVATE/'admin.json').read_text()
+        assert (api.PRIVATE/'admin.json').stat().st_mode & 0o777 == 0o600
+        with account.exclusive(api.PRIVATE):
+            account.save(api.PRIVATE,'a replacement password')
+        assert c.get('/api/dashboard').status_code==401
+        assert sign('a replacement password')==200
+        assert before==[(api.PRIVATE/k).read_bytes() for k in ('view-key','gmail-key','state.json')]
+        print('PASS password, session invalidation, restart, recovery, unchanged credentials and records')
+    import automation,json,time
+    b.now=lambda: datetime.now(b.ZoneInfo('Europe/London'))
+    s=storage.load()
+    s.pop('option_b_dispatch',None)
+    s['gmail_attempts']={}
+    storage.save(s)
+    before={p:p.read_bytes() for p in b.ROOT.rglob('*') if p.is_file()}
+    plan=api.action({'op':'plan'})
+    assert len(plan['tomorrow'])==8 and before=={p:p.read_bytes() for p in before}
+    assert not automation.health()['worker']
+    (b.CONTROL/'cutover').touch()
+    (b.CONTROL/'heartbeat').touch()
+    api.action(dict(op='stop'))
+    assert not b.enabled() and not b.receiving()
+    api.action(dict(op='resume'))
+    assert b.receiving() and not b.enabled()
+    api.action(dict(op='mute'))
+    assert not b.receiving()
+    api.action(dict(op='reject',ref=replyref,hash=token))
+    assert not any(m['ref']==replyref and m['label']=='answer-review' for m in records.unsent(storage.load()))
+    api.action(dict(op='prepare'))
+    api.action(dict(op='enable'))
+    plan=api.action(dict(op='plan'))
+    assert len(plan['batch'])==8
+    api.action(dict(op='run',hash=plan['token'],day=plan['day']))
+    ticket=json.loads((b.CONTROL/'run').read_text())
+    s=storage.load()
+    s['skip'].append(s['requests'][plan['batch'][0]['ref']]['broker'])
+    assert jobs.run(s,'dummy',0,False,ticket)['accepted']==0
+    assert mail.send_message.call_count==5
+    s['skip'].pop()
+    assert jobs.run(s,'dummy',0,False,ticket)['accepted']==8
+    assert jobs.run(s,'dummy',0,False,ticket)['accepted']==0
+    assert mail.send_message.call_count==13
+    assert not b.receiving()
+    print('PASS no-write forecast, controls, rejection, manual staging, changed batch cancellation, cap and replay prevention')
+
+with tempfile.TemporaryDirectory() as temp, patch.dict(os.environ,FDB_HOME=temp,VIEW_KEY='v'*40):
+    import activate
+    api.PRIVATE=b.ROOT=b.CONTROL=Path(temp)
+    assert not api.action(dict(op='dashboard'))['items']
+    def blocked():
+        try: activate.activate(api.PRIVATE)
+        except SystemExit: return
+        raise AssertionError('Unexpected activation')
+    blocked()
+    api.action(dict(op='profile',name='Jamie Example',email='example@gmail.com',email2='sample@example.org',place='uk'))
+    blocked()
+    s=storage.load()
+    s['brokers']['demo']=dict(name='Demo',email='privacy@example.org',website='')
+    storage.save(s)
+    blocked()
+    with patch.object(mailbase,'check'):
+        api.action(dict(op='gmail',password='a'*16))
+    s['gmail_attempts']={'2026-01-01':1}
+    storage.save(s)
+    blocked()
+    del s['gmail_attempts']
+    storage.save(s)
+    activate.activate(api.PRIVATE)
+    assert not api.locked() and not b.enabled()
+    blocked()
+    print('PASS clean campaign onboarding, verification and duplicate activation guards')

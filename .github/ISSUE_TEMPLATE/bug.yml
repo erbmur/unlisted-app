@@ -1,0 +1,24 @@
+name: Bug report
+description: Report unexpected behaviour with a fictional example
+body:
+  - type: markdown
+    attributes:
+      value: "For vulnerabilities follow SECURITY.md. Omit real names, addresses, tokens, logs and campaign files."
+  - type: input
+    id: version
+    attributes:
+      label: Unlisted version and platform
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce using fictional data
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: Expected and observed behaviour
+    validations:
+      required: true

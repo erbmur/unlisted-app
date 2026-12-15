@@ -1,0 +1,79 @@
+"""One scheduler process per campaign. The listener can only request inbox syncs."""
+import os, ssl, threading, time
+from pathlib import Path
+import mode as b
+import jobs
+from mailbase import ACCOUNT
+
+wake=threading.Event()
+def listen():
+    from imapclient import IMAPClient
+    while True:
+        (b.CONTROL/'listening').unlink(missing_ok=True)
+        if not b.receiving():
+            time.sleep(3)
+            continue
+        try:
+            with IMAPClient("imap.gmail.com", ssl=True, ssl_context=ssl.create_default_context(),timeout=90) as box:
+                box.login(ACCOUNT,Path('/run/gmail-key').read_text().strip())
+                box.select_folder("INBOX",readonly=True)
+                wake.set()
+                while b.receiving():
+                    box.idle()
+                    try:
+                        until=time.monotonic()+1200
+                        while b.receiving() and time.monotonic()<until:
+                            (b.CONTROL/'listening').touch()
+                            if any(len(event)>1 and event[1]==b'EXISTS' for event in box.idle_check(timeout=15)):
+                                wake.set()
+                                break
+                    finally:
+                        box.idle_done()
+        except Exception as err:
+            (b.CONTROL/'listening').unlink(missing_ok=True)
+            print('IMAP reconnect in 60 seconds', type(err).__name__,flush=True)
+            time.sleep(60)
+
+def slot(t):
+    m=t.hour*60+t.minute
+    return (t.date().isoformat(),m) if m-b.start() in (0,15,30) else None
+
+def main():
+    if not (b.CONTROL/'cutover').exists(): raise SystemExit('Cutover is locked')
+    import mailbase
+    global ACCOUNT
+    ACCOUNT=mailbase.ACCOUNT=b.storage.load()['profile']['email']
+    os.environ['FDB_SMTP_USER']=ACCOUNT
+    if not ACCOUNT.endswith('@gmail.com') or not Path('/run/gmail-key').is_file():
+        raise SystemExit('Configure the dedicated Gmail account first')
+    threading.Thread(target=listen,daemon=True).start()
+    previous=None
+    reconcile=0
+    while True:
+        if not (b.CONTROL/'cutover').exists(): return
+        (b.CONTROL/'heartbeat').touch()
+        if (b.CONTROL/'run').exists():
+            import json
+            path=b.CONTROL/'run'
+            try:
+                ticket=json.loads(path.read_text())
+                path.unlink()
+            except FileNotFoundError: continue
+            if b.enabled(): jobs.work('manual',ticket)
+            continue
+        current=slot(b.now())
+        if current and current!=previous and b.enabled():
+            previous=current
+            jobs.work('tick')
+        elif (b.CONTROL/'sync').exists():
+            (b.CONTROL/'sync').unlink(missing_ok=True)
+            jobs.work('sync')
+        elif b.receiving() and (wake.is_set() or time.monotonic()>=reconcile):
+            wake.clear()
+            reconcile=time.monotonic()+3600
+            jobs.work('sync')
+        if b.receiving(): wake.wait(5)
+        else: time.sleep(3)
+
+if __name__=='__main__':
+    main()

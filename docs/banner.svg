@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1100 250" role="img" aria-label="Unlisted • Self-hosted data removal requests">
+<rect width="1100" height="250" rx="25" fill="#103438"/>
+<g fill="none" stroke="#77dec0" stroke-opacity=".35" stroke-width="2">
+<circle cx="975" cy="120" r="42"/>
+<circle cx="975" cy="120" r="57"/>
+<circle cx="975" cy="120" r="72"/>
+<circle cx="975" cy="120" r="87"/>
+<circle cx="975" cy="120" r="102"/>
+<circle cx="975" cy="120" r="117"/>
+<circle cx="975" cy="120" r="132"/>
+<circle cx="975" cy="120" r="147"/>
+<circle cx="975" cy="120" r="162"/>
+<circle cx="975" cy="120" r="177"/>
+<circle cx="975" cy="120" r="192"/>
+<circle cx="975" cy="120" r="207"/>
+<circle cx="975" cy="120" r="222"/>
+<circle cx="975" cy="120" r="237"/>
+<path d="M710 297 1110 -103" stroke="#103438" stroke-width="70"/><path d="M710 297 1110 -103" stroke-opacity="1" stroke-width="4"/></g>
+<g transform="translate(32 51) scale(3)" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="4.2"><path d="M13 12v15a11 11 0 0 0 19 7.5" stroke="#9cf5d5"/><path d="M35 27V12M11 37 37 11" stroke="#fff"/></g>
+<g font-family="DejaVu Sans, sans-serif"><text x="190" y="135" font-weight="bold" font-size="82" letter-spacing="-4" fill="#fff">Unlisted</text><text x="195" y="179" font-size="23" fill="#9cf5d5">Self-hosted data removal requests</text></g></svg>
