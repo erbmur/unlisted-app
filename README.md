@@ -11,7 +11,7 @@ Track personal data removal requests from one private dashboard. Preview the let
   <img alt="Dashboard showing eight fictional removal requests, two reviews and the remaining daily allowance" src="docs/light.png">
 </picture>
 
-Try it offline by downloading [Unlisted-Demo.html](https://github.com/erbmur/unlisted-app/releases/download/v0.5.0/Unlisted-Demo.html) and opening it in a browser. The demo uses fictional records and disables changes.
+Try it offline by downloading [Unlisted-Demo.html](https://github.com/erbmur/unlisted-app/releases/download/v0.6.0/Unlisted-Demo.html) and opening it in a browser. The demo uses fictional records and disables changes.
 
 ## What it does
 
@@ -23,7 +23,19 @@ Try it offline by downloading [Unlisted-Demo.html](https://github.com/erbmur/unl
 
 **Before sending** consider whether the recipient is likely to hold your data. A directory entry does not establish that a broker has a record about you. Sending a letter discloses the information you include and the sending address. Check suggested classifications against Gmail. An advertising opt-out alone does not establish erasure.
 
-## Inbox and reviews in v0.5.0
+## Notifications in v0.6.0
+
+In Settings → Notifications, choose one trusted HTTPS destination and save. The default is off. Use an HTTPS dashboard or SSH tunnel when entering secrets. Refresh Settings about 30 seconds after testing. The test contacts only the saved service. It never submits a removal request.
+
+- Gotify takes the server base URL and application token. Unlisted appends `/message`.
+- ntfy takes a full topic URL and optional bearer token. Choose an access-controlled topic.
+- JSON webhooks take a complete endpoint (for example an n8n production webhook) and optional bearer token. Each POST includes `title`, `message`, `event` and `counts`. Events are `test`, `daily`, `review`, `bounce`, `uncertain`, `mail` and `listener`.
+
+The mail worker checks every 20 seconds. Pause all automation to suspend notifications. Pausing outbound email alone leaves notifications active. New reviews and failures are grouped. Daily totals cover yesterday in Europe/London, starting the morning after setup. Submissions include follow-ups. Reply counting begins at upgrade and excludes unverified matches, unreadable mail and delivery reports. Deletion reports reflect broker replies, without independent verification.
+
+Non-2xx responses fail, including redirects. Failed alerts retry after 15 minutes, tests do not. There is one pending entry per event type. Newer alerts can replace older ones and interrupted deliveries can repeat. Saving preferences resets pending alerts and starts a fresh baseline. Only the latest attempt appears in Settings. The destination and token live in a restricted plaintext file in control/notifications.json. Protect full backups. Choosing Off deletes the saved destination. No secrets or correspondence are returned in the notification settings or sent in alert content.
+
+## Inbox and reviews
 
 **Inbox** groups matched replies by request. Search by broker, reference, latest sender or latest subject. The badge counts conversations with unread messages. **Mark read** and **Mark unread** apply to the whole local thread and leave Gmail untouched. Existing saved messages start unread. The worker keeps up to ten incoming excerpts per request, each up to 16,000 characters. Attachments and remote images stay out of the dashboard.
 
@@ -37,7 +49,7 @@ Use an x86-64 Linux host with rootful Docker, Compose v2, Bash, curl and OpenSSL
 
 ```bash
 mkdir unlisted-service && cd unlisted-service
-release=https://github.com/erbmur/unlisted-app/releases/download/v0.5.0
+release=https://github.com/erbmur/unlisted-app/releases/download/v0.6.0
 curl -fsSLO "$release/compose.registry.yaml"
 curl -fsSLO "$release/install.sh"
 less install.sh
@@ -61,7 +73,7 @@ Back up your deployment first, pause sending and let current jobs finish. Keep t
 
 If switching from a v0.3.0 source build, download the new compose.registry.yaml asset into your existing deployment folder. Use `docker compose -f compose.registry.yaml --profile mail` in place of `docker compose --profile mail` below. Keep using that file for future operations. Check your port binding and any local customisations first.
 
-Set UNLISTED_VERSION in the deployment .env to the desired compatible tag, for example 0.5.0. Run as your Docker administrator.
+Set UNLISTED_VERSION in the deployment .env to the desired compatible tag, for example 0.6.0. Run as your Docker administrator.
 
 ```bash
 docker compose --profile mail pull

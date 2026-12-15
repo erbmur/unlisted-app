@@ -17,6 +17,7 @@ def listen():
             with IMAPClient("imap.gmail.com", ssl=True, ssl_context=ssl.create_default_context(),timeout=90) as box:
                 box.login(ACCOUNT,Path('/run/gmail-key').read_text().strip())
                 box.select_folder("INBOX",readonly=True)
+                (b.CONTROL/'listener-error').unlink(missing_ok=True)
                 wake.set()
                 while b.receiving():
                     box.idle()
@@ -30,6 +31,7 @@ def listen():
                     finally:
                         box.idle_done()
         except Exception as err:
+            (b.CONTROL/'listener-error').touch()
             (b.CONTROL/'listening').unlink(missing_ok=True)
             print('IMAP reconnect in 60 seconds', type(err).__name__,flush=True)
             time.sleep(60)
@@ -46,6 +48,9 @@ def main():
     os.environ['FDB_SMTP_USER']=ACCOUNT
     if not ACCOUNT.endswith('@gmail.com') or not Path('/run/gmail-key').is_file():
         raise SystemExit('Configure the dedicated Gmail account first')
+    import alerts, logging
+    logging.getLogger("httpx").setLevel(logging.WARNING)
+    threading.Thread(target=alerts.loop,daemon=True).start()
     threading.Thread(target=listen,daemon=True).start()
     previous=None
     reconcile=0

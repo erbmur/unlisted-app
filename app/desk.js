@@ -70,6 +70,24 @@ function render(){
  }
 }
 function field(key,label,val='',type='text',extra=''){return `<label>${label}<input type="${type}" name="${key}" value="${esc(val)}" ${extra}></label>`}
+function notifications(){
+ const n=data.notifications||{provider:'off',at:'08:00',daily:true,review:true,failure:true};
+ const check=(key,label)=>`<label><input style="width:auto" type="checkbox" name="${key}" ${n[key]?'checked':''}> ${label}</label>`;
+ return `<form class="card" data-op="notifications" autocomplete="off">
+ <div class="spread"><h2>Notifications</h2><span class="pill">${n.provider==='off'?'Off':esc(n.provider)}</span></div>
+ <p>Send counts and alerts through the mail worker. Names, addresses and message text stay here. Pausing all automation stops notifications.</p>
+ <div class="pair"><div>
+ <label>Destination<select name="provider">${Object.entries({off:'Off · remove destination',gotify:'Gotify',ntfy:'ntfy',webhook:'JSON webhook'}).map(([k,v])=>`<option value="${k}" ${n.provider===k?'selected':''}>${v}</option>`).join('')}</select></label>
+ ${field('url','HTTPS address','','password','autocomplete="new-password" placeholder="https://…"')}
+ ${field('secret','App or bearer token','','password','autocomplete="new-password"')}
+ <p>Use a Gotify base URL and app token, an ntfy topic URL or a webhook URL. Tokens are optional for ntfy and webhooks. Leave both fields blank to keep a saved destination. Re-enter the token when entering a URL.</p>
+ </div><div>
+ ${check('review','New manual reviews')}${check('failure','Delivery and Gmail failures')}${check('daily','Previous day’s summary')}
+ ${field('at','Summary time · London',n.at,'time','required')}
+ <p>Last attempt · ${esc(n.status||'None recorded')}</p>
+ <div class="flex"><button class="primary">Save notifications</button>${n.provider!=='off'?btn('Test saved destination','testAlert'):''}</div>
+ </div></div></form>`
+}
 function settings(){
  let p=data.profile,c=data.config;
  return `<details class="card" style="padding:18px 21px;margin-bottom:16px"><summary>Account · Change password</summary>
@@ -89,8 +107,8 @@ function settings(){
  <form data-op="gmail" class="card" style="margin-top:16px"><h2>Gmail</h2><p>${data.connection?'Last verified '+esc(stamp(data.connection.date)):data.gmail?'Key stored • Test needed':'No key configured'}</p>
  ${data.preview?field('password','App password (leave blank to retest)','','password','autocomplete="new-password"')+'<p>Uses SMTP and IMAP login only. Stores the key on this host after success. Use HTTPS or an SSH tunnel.</p><button>Test and save</button>':btn('Check inbox','sync')}</form></div></div>
  <div class="pair"><div class="card"><h2>Snapshots</h2><p>Local records, including correspondence. Credentials are separate.</p>${btn('Create snapshot','backup')}${data.backups.map(x=>`<div class="event spread"><small>${esc(x)}</small>${data.preview?btn('Restore','restore',x):''}</div>`).join('')}</div>
- <div class="card"><h2>System</h2><p>Unlisted 0.5.0 · Read-only MCP and report key</p><code>SHA-256 · ${esc(data.fingerprint)}</code><div class="flex actions">${btn('Rotate key','rotate')}${btn('Refresh directory','refresh')}</div><p>Refreshing the registry may change brokers and draft recipients.</p></div></div>
- <div class="card"><h2>Mailbox jobs</h2>${data.jobs.length?data.jobs.map(x=>'<details><summary>'+esc(stamp(x.started)+' • '+x.stage)+'</summary><pre>'+esc(JSON.stringify(x,null,2))+'</pre></details>').join(''):'No jobs recorded in this instance.'}</div>`
+ <div class="card"><h2>System</h2><p>Unlisted 0.6.0 · Read-only MCP and report key</p><code>SHA-256 · ${esc(data.fingerprint)}</code><div class="flex actions">${btn('Rotate key','rotate')}${btn('Refresh directory','refresh')}</div><p>Refreshing the registry may change brokers and draft recipients.</p></div></div>
+ ${notifications()}<div class="card"><h2>Mailbox jobs</h2>${data.jobs.length?data.jobs.map(x=>'<details><summary>'+esc(stamp(x.started)+' • '+x.stage)+'</summary><pre>'+esc(JSON.stringify(x,null,2))+'</pre></details>').join(''):'No jobs recorded in this instance.'}</div>`
 }
 function show(html){id('detail').innerHTML=html;if(!id('modal').open)id('modal').showModal();id('modal').scrollTop=0}
 function broker(key){
