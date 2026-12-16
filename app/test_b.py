@@ -335,13 +335,13 @@ with tempfile.TemporaryDirectory() as temp, patch.dict(os.environ,FDB_HOME=temp,
     with patch.object(updates.httpx,'get') as get:
         updates.daily()
         get.assert_not_called()
-        get.return_value.json.return_value=dict(tag_name='v0.10.0')
+        get.return_value.json.return_value=dict(tag_name='v0.11.0')
         api.action(dict(op='watchRelease',ref='on'))
         updates.daily()
         updates.daily()
         get.assert_called_once()
         assert get.call_args.args==(updates.SOURCE,) and updates.status()['available']
-        get.return_value.json.return_value=dict(tag_name='v0.9.0')
+        get.return_value.json.return_value=dict(tag_name='v0.10.0')
         op('checkRelease')
         assert not updates.status()['available']
         get.side_effect=updates.httpx.ConnectError('offline')
@@ -490,3 +490,86 @@ with tempfile.TemporaryDirectory() as temp, patch.dict(os.environ,FDB_HOME=temp,
         assert not local_ai.config() and not op('detail')['suggestion']
         server.shutdown()
     print('PASS Ollama HTTP stub, opt-in, redaction, model selection, private draft, stale reply and no mail')
+
+with tempfile.TemporaryDirectory() as temp, patch.dict(os.environ,FDB_HOME=temp,VIEW_KEY='v'*40), patch('smtplib.SMTP_SSL') as smtp:
+    import outcomes, copy
+    b.ROOT=b.CONTROL=api.PRIVATE=Path(temp)
+    (b.CONTROL/'cutover').touch()
+    s=storage.load()
+    person.set_profile(s,'Example Person',mailbase.ACCOUNT,'','','United Kingdom','uk','test@example.org',True)
+    s['brokers']['demo']=dict(name='Example Inc',email='privacy@example.org',rights_url='https://www.partner.example/privacy')
+    r=tracker.prepare(s,1)[0]
+    ref=r['ref']
+    tracker.mark_sent(s,[ref])
+    r['sent_ids']=['<outgoing@example.org>']
+    base=copy.deepcopy(s)
+    body='We do not hold any personal information or records matching the details provided in your request.'
+    auth='mx.google.com; dkim=pass header.i=@partner.example; spf=pass smtp.mailfrom=desk@partner.example; dmarc=pass (p=NONE) header.from=partner.example'
+    def arrive(auth=auth, parent='<outgoing@example.org>', sender='partner.example', text=body, state=None, extra=''):
+        state=copy.deepcopy(base if state is None else state)
+        raw=('From: Compliance <agent@'+sender+'>\r\nSubject: Re: '+r['subject']+'\r\nIn-Reply-To: '+parent+
+             '\r\nAuthentication-Results: '+auth+'\r\n'+extra+'\r\n'+text).encode()
+        def receive(state,**kw):
+            row=state['requests'][ref]
+            return [jobs.inbound.read_message(state,state['profile'],{ref:row},set(),set(),ref,'subject',raw)]
+        with patch.object(jobs.inbound,'inbox',side_effect=receive):
+            result=jobs.run(state,'dummy',540,False)
+            assert not result['accepted']
+        return storage.load()
+    def decide(choice,d=None,**kw):
+        d=d or op('detail')
+        return op('outcome',choice=choice,revision=d['revision'],check=d['check'],**kw)
+    def blocked(choice,d=None):
+        try: decide(choice,d)
+        except ValueError: return
+        raise AssertionError('Unsafe decision')
+    with patch.object(local_ai,'mark') as mark:
+        verified=arrive()
+        assert verified['requests'][ref]['state']=='no_record' and not op('detail')['review']
+        assert op('detail')['incoming'][-1]['verified_alternate']
+        assert op('dashboard')['items'][0]['state']=='no_record'
+        mark.assert_not_called()
+        arrive(text='What is this?')
+        mark.assert_called_once()
+    for change in (dict(parent='<wrong@example.org>'),dict(auth=''),dict(auth=auth.replace('mx.google.com','untrusted.example')),
+                   dict(auth=auth.replace('dmarc=pass','dmarc=fail')),dict(auth=auth.replace('partner.example','other.example')),
+                   dict(auth='bad.example; dmarc=pass',extra='Authentication-Results: '+auth+'\r\n'),
+                   dict(sender='partner.example.attacker.test',auth=auth.replace('partner.example','partner.example.attacker.test')),
+                   dict(text=body+' req-12345678')):
+        assert arrive(**change)['requests'][ref]['state']=='sent'
+    saved=arrive(auth='')
+    row=saved['requests'][ref]
+    row['desk_in'][-1].pop('evidence')
+    saved['mail']=[dict(ref=ref,label='reminder',subject='test',body='test')]
+    storage.save(saved)
+    d=op('detail')
+    info=d['senderCheck']
+    assert info['canReplay'] and info['website'] and info['classification']=='no_record' and not info['evidence']
+    op('note',revision=d['revision'],text='Independently checked')
+    blocked('replay',d)
+    decide('replay')
+    assert op('detail')['state']=='no_record' and not records.unsent(storage.load()) and not op('detail')['review']
+    assert 'desk_domains' not in storage.load()
+    blocked('done')
+    storage.save(saved)
+    decide('remember')
+    assert op('detail')['senderCheck']['approved']
+    other=copy.deepcopy(base)
+    other['brokers']['demo']['rights_url']=''
+    other['desk_domains']=storage.load()['desk_domains']
+    assert arrive(state=other)['requests'][ref]['state']=='no_record'
+    assert arrive(state=other,auth='')['requests'][ref]['state']=='sent'
+    decide('forget',domain='partner.example')
+    assert not op('detail')['senderCheck']['approved']
+    for choice,expected in [('received','acknowledged'),('waiting','sent'),('ignore','sent'),('done','done'),('no_record','no_record')]:
+        storage.save(saved)
+        decide(choice)
+        after=storage.load()
+        assert after['requests'][ref]['state']==expected and not op('detail')['review']
+        assert not b.eligible(after,True)
+        assert not after.get('gmail_attempts')
+    saved['gmail_uncertain']=dict(ref=ref)
+    storage.save(saved)
+    blocked('no_record')
+    smtp.assert_not_called()
+    print('PASS sender evidence, authenticated alternate, legacy no-record replay, domain approval, holds and manual outcomes')
