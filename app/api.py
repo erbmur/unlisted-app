@@ -22,7 +22,7 @@ server = FastMCP("Unlisted", stateless_http=True, json_response=True,
 
 import mode as b, automation, threads
 import alerts
-import insights, updates, outcomes
+import insights, updates, outcomes, processing
 import local_ai
 snapshot=b.summary
 
@@ -118,10 +118,12 @@ def dashboard(s):
         item=local_ai.current(analyses,row['ref'],r)
         if item:
             row['aiLabel']={k:item.get(k) for k in ('category','status','confidence')}
-        row.update(thread=threads.summary(r),key=r['broker'],history=r.get('log',[]),resolved=bool(b.reasons(s,r) and not row['review']))
+        row.update(held=bool(b.reasons(s,r)),thread=threads.summary(r),key=r['broker'],history=r.get('log',[]),resolved=bool(b.reasons(s,r) and not row['review']))
     skip=set(s.get('skip',[]))
     directory=sorted([dict(key=k,name=v['name'],email=bool(v.get('email')),excluded=k in skip) for k,v in s['brokers'].items()],key=lambda x:x['name'].lower())
-    return dict(ai=local_ai.config(),analytics=insights.campaign(s,rows),updates=updates.status(),notifications=alerts.public(),automation=automation.health(),stats=b.summary(s),items=rows,brokers=directory,profile=profile,config=b.config(),
+    recover=processing.recovery(s)
+    return dict(processing=processing.level(s),recover=recover,recoverKey=b.digest(recover),actions=s.get('desk_actions',[]),
+                ai=local_ai.config(),analytics=insights.campaign(s,rows),updates=updates.status(),notifications=alerts.public(),automation=automation.health(),stats=b.summary(s),items=rows,brokers=directory,profile=profile,config=b.config(),
                 places={k:v[0] for k,v in person.laws.PLACES.items()},preview=locked(),backups=backups(),
                 gmail=(PRIVATE/'gmail-key').is_file(),connection=readfile(b.CONTROL/'checked.json'),
                 events=s.get('desk_log',[]),jobs=readfile(b.ROOT/'job-history.json',[]),
@@ -149,6 +151,12 @@ def action(d):
     with lock,storage.one_at_a_time():
         s=storage.load()
         if op=='dashboard': return dashboard(s)
+        if op=='processing':
+            ensure(not locked(),'Preview is locked')
+            processing.settings(s,d)
+            b.note(s,'Reply processing • '+processing.level(s))
+            storage.save(s)
+            return dict(message='Reply processing saved. Sending settings unchanged.')
         if op in ('aiAccept','aiDismiss'): return local_ai.decide(s,d)
         if op=='aiPreview':
             local_ai.validate(s,d)
@@ -291,7 +299,7 @@ def action(d):
                 return dict(message=message)
             if op=='detail':
                 info=outcomes.inspect(s,r)
-                return dict(senderCheck=info,check=b.digest(info),analysis=local_ai.current(local_ai.results(),ref,r),excerpt=local_ai.preview(s,r) if local_ai.config() else '',suggestion=r.get('desk_suggestion'),stale=r.get('desk_suggestion',{}).get('source')!=local_ai.source(r),revision=threads.revision(r,queue),notes=r.get('desk_notes',[]),
+                return dict(ticket=r.get('their_ref'),held=bool(b.reasons(s,r)),senderCheck=info,check=b.digest(info),analysis=local_ai.current(local_ai.results(),ref,r),excerpt=local_ai.preview(s,r) if local_ai.config() else '',suggestion=r.get('desk_suggestion'),stale=r.get('desk_suggestion',{}).get('source')!=local_ai.source(r),revision=threads.revision(r,queue),notes=r.get('desk_notes',[]),
                             review=b.review(s,r),state=r['state'],history=r.get('log',[]),
                             resolved=bool(b.reasons(s,r) and not b.review(s,r)),subject=r.get('subject'),body=r.get('body'),sent=r.get('desk_out',[]),
                             incoming=r.get('desk_in',[]),url=addresses.form_url(broker),to=broker.get('email'),
