@@ -12,6 +12,7 @@ go('Inbox');assert.equal((nodes.list.innerHTML.match(/data-c="open"/g)||[]).leng
 data.items[3].resolved=true;data.items[3].held=true;mailRows();assert(nodes.list.innerHTML.includes('Acknowledged · Waiting'));assert(nodes.list.innerHTML.includes('Reminder held'));assert(!nodes.list.innerHTML.includes('>Closed<'));
 filter='Unread';mailRows();assert.equal((nodes.list.innerHTML.match(/data-c="open"/g)||[]).length,2);
 query='contact@example.org';mailRows();assert.equal((nodes.list.innerHTML.match(/data-c="open"/g)||[]).length,1);
+data.preview=false;const stepView=stepPanel({steps:{}},data.items[1],false);assert(stepView.includes('Email verified')&&stepView.includes('Form submitted'));assert(!stepPanel({steps:{}},data.items[1],true).includes('recordStep'));data.preview=true;
 const fixture=data.details[data.items[0].ref];fixture.incoming[0].body='<img src=x onerror=alert(1)>';await openRow(data.items[0].ref);
 assert(nodes.detail.innerHTML.includes('&lt;img'));assert(!nodes.detail.innerHTML.includes('<img'));
 go('Directory'); query="orchid";list();assert(nodes.list.innerHTML.includes('Orchid Index'))

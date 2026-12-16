@@ -11,7 +11,7 @@ Track personal data removal requests from one private dashboard. Preview the let
   <img alt="Dashboard showing eight fictional removal requests, two reviews and the remaining daily allowance" src="docs/light.png">
 </picture>
 
-Try it offline by downloading [Unlisted-Demo.html](https://github.com/erbmur/unlisted-app/releases/download/v0.11.0/Unlisted-Demo.html) and opening it in a browser. The demo uses fictional records and disables changes.
+Try it offline by downloading [Unlisted-Demo.html](https://github.com/erbmur/unlisted-app/releases/download/v0.11.1/Unlisted-Demo.html) and opening it in a browser. The demo uses fictional records and disables changes.
 
 ## What it does
 
@@ -87,6 +87,12 @@ Open **Review** and select a request. **Sender and outcome** compares the latest
 - For new plain-text alternate-domain replies, automatic handling requires a unique matching request reference in the subject, an exact sent Message-ID in In-Reply-To, the broker's website or rights-page domain (ignoring www) or a domain you approved, plus Gmail DMARC and corresponding DKIM or SPF pass evidence for the sender domain. This uses the first Authentication-Results header from Gmail and relies on Gmail's inbound checks. Only clear, complete receipt, no-record and deletion outcomes on eligible waiting requests can pass. Other replies stay available for review. The original tracker continues handling ordinary registered contacts.
 - Sender checks run independently of Ollama. Background AI is reserved for ambiguous new messages. A local review decision never sends mail or calls the model.
 
+## Steps completed outside Unlisted
+
+Open a waiting request and use **Steps you completed** even if no incoming message is saved. Choose **Email verified** after the broker confirms successful verification, or **Form submitted** after submitting a removal form. You can record both. Enter just the optional broker request ID. Never paste verification links or codes. **Undo record** removes only your local entry.
+
+The timestamp is when you recorded the step. These entries are stored privately with the campaign and its backups, outside AI prompts, tracker history, outgoing mail and MCP. They do not change deadlines, reminders, holds, or request status. **Acknowledgement received** is for a broker receipt. If the tracker has already moved a request to the form stage, use the existing **Record form submission** action for that workflow.
+
 ## Inbox and reviews
 
 **Inbox** groups matched replies by request. Search by broker, reference, latest sender or latest subject. The badge counts conversations with unread messages. **Mark read** and **Mark unread** apply to the whole local thread and leave Gmail untouched. Existing saved messages start unread. The worker keeps up to ten incoming excerpts per request, each up to 16,000 characters. Attachments and remote images stay out of the dashboard.
@@ -101,7 +107,7 @@ Use an x86-64 Linux host with rootful Docker, Compose v2, Bash, curl and OpenSSL
 
 ```bash
 mkdir unlisted-service && cd unlisted-service
-release=https://github.com/erbmur/unlisted-app/releases/download/v0.11.0
+release=https://github.com/erbmur/unlisted-app/releases/download/v0.11.1
 curl -fsSLO "$release/compose.registry.yaml"
 curl -fsSLO "$release/install.sh"
 less install.sh
@@ -125,7 +131,7 @@ Back up your deployment first, pause sending and let current jobs finish. Keep t
 
 If switching from a v0.3.0 source build, download the new compose.registry.yaml asset into your existing deployment folder. Use `docker compose -f compose.registry.yaml --profile mail` in place of `docker compose --profile mail` below. Keep using that file for future operations. Check your port binding and any local customisations first.
 
-Set UNLISTED_VERSION in the deployment .env to the desired compatible tag, for example 0.11.0. Run as your Docker administrator.
+Set UNLISTED_VERSION in the deployment .env to the desired compatible tag, for example 0.11.1. Run as your Docker administrator.
 
 ```bash
 docker compose --profile mail pull

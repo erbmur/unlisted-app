@@ -341,7 +341,7 @@ with tempfile.TemporaryDirectory() as temp, patch.dict(os.environ,FDB_HOME=temp,
         updates.daily()
         get.assert_called_once()
         assert get.call_args.args==(updates.SOURCE,) and updates.status()['available']
-        get.return_value.json.return_value=dict(tag_name='v0.11.0')
+        get.return_value.json.return_value=dict(tag_name='v0.11.1')
         op('checkRelease')
         assert not updates.status()['available']
         get.side_effect=updates.httpx.ConnectError('offline')
@@ -639,3 +639,29 @@ with tempfile.TemporaryDirectory() as temp, patch.dict(os.environ,FDB_HOME=temp,
         assert op('detail')['held']!=passed
     smtp.assert_not_called()
     print('PASS processing modes, legacy hold recovery, AI boundaries, receipts, deadlines and reminders')
+    # Personal-inbox steps must work without a saved reply or mailbox access.
+    storage.save(base)
+    before=storage.load()
+    rev=revision()
+    assert not op('detail')['incoming']
+    op('recordStep',revision=rev,kind='verified',ticket='TEST-CASE_123')
+    assert op('detail')['steps']['verified']['ticket']=='TEST-CASE_123'
+    for k,t,v in [('submitted','',rev),('verified','',revision()),('submitted','https://example.org/link',revision()),('done','',revision())]:
+        try: op('recordStep',revision=v,kind=k,ticket=t)
+        except ValueError: pass
+        else: raise AssertionError('Invalid external step accepted')
+    op('recordStep',revision=revision(),kind='submitted')
+    after=storage.load()
+    assert set(after['requests'][ref].pop('desk_steps'))=={'verified','submitted'} and before==after
+    assert 'TEST-CASE_123' not in str([op('dashboard'),api.fdb_request_history(ref),api.fdb_requests()])
+    op('undoStep',revision=revision(),kind='verified')
+    assert list(op('detail')['steps'])==['submitted']
+    for status in ('done','no_record','draft','bounced','form'):
+        closed=copy.deepcopy(before)
+        closed['requests'][ref]['state']=status
+        storage.save(closed)
+        try: op('recordStep',revision=revision(),kind='verified')
+        except ValueError: pass
+        else: raise AssertionError('Recorded on inactive request')
+    smtp.assert_not_called()
+    print('PASS external verification and form records, privacy, stale submissions, undo and unchanged reminders')

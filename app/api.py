@@ -291,6 +291,12 @@ def action(d):
                     r.pop('desk_suggestion',None)
                 storage.save(s)
                 return dict(message='Local draft updated. Nothing queued.')
+            if op in ('recordStep','undoStep'):
+                ensure(not locked(),'Recording is locked in preview.')
+                ensure(s.get('gmail_uncertain',{}).get('ref')!=ref,'Check delivery first.')
+                threads.external_step(r,queue,d)
+                storage.save(s)
+                return dict(message='Private record updated. Nothing sent.')
             if op=='outcome':
                 ensure(not locked(),'Outcome changes are locked in preview.')
                 message=outcomes.decide(s,r,queue,d)
@@ -299,7 +305,7 @@ def action(d):
                 return dict(message=message)
             if op=='detail':
                 info=outcomes.inspect(s,r)
-                return dict(ticket=r.get('their_ref'),held=bool(b.reasons(s,r)),senderCheck=info,check=b.digest(info),analysis=local_ai.current(local_ai.results(),ref,r),excerpt=local_ai.preview(s,r) if local_ai.config() else '',suggestion=r.get('desk_suggestion'),stale=r.get('desk_suggestion',{}).get('source')!=local_ai.source(r),revision=threads.revision(r,queue),notes=r.get('desk_notes',[]),
+                return dict(steps=r.get('desk_steps',{}),ticket=r.get('their_ref'),held=bool(b.reasons(s,r)),senderCheck=info,check=b.digest(info),analysis=local_ai.current(local_ai.results(),ref,r),excerpt=local_ai.preview(s,r) if local_ai.config() else '',suggestion=r.get('desk_suggestion'),stale=r.get('desk_suggestion',{}).get('source')!=local_ai.source(r),revision=threads.revision(r,queue),notes=r.get('desk_notes',[]),
                             review=b.review(s,r),state=r['state'],history=r.get('log',[]),
                             resolved=bool(b.reasons(s,r) and not b.review(s,r)),subject=r.get('subject'),body=r.get('body'),sent=r.get('desk_out',[]),
                             incoming=r.get('desk_in',[]),url=addresses.form_url(broker),to=broker.get('email'),

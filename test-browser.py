@@ -31,6 +31,7 @@ window.addEventListener('load', async () => {
   if (document.querySelectorAll('.thread').length !== 1) throw Error('Filter failed');
   if (document.documentElement.scrollWidth > innerWidth+1) throw Error('Horizontal overflow');
   await click('.thread');
+  if (!document.querySelector('#stepPanel')?.textContent.includes('Steps you completed')||document.querySelector('[data-c=recordStep]')) throw Error('External step preview');
   if (!document.querySelector('#aiPanel[open]') || !document.querySelector('#aiReview').hidden) throw Error('Missing legacy panel');
   const pasted=document.querySelector('#aiPaste');
   pasted.value='This is a test';
