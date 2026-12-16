@@ -145,6 +145,13 @@ def action(d):
     with lock,storage.one_at_a_time():
         s=storage.load()
         if op=='dashboard': return dashboard(s)
+        if op=='aiPreview':
+            local_ai.validate(s,d)
+            text=d.get('text','')
+            ensure(isinstance(text,str) and 0<len(text.strip())<=4000,'Paste up to 4,000 characters of the reply body.')
+            excerpt=local_ai.redact(s,text)
+            ensure(excerpt,'Paste only the reply body, without email headers or quoted text.')
+            return dict(excerpt=excerpt)
         if op=='notifications': return alerts.configure(d,s)
         if op=='testAlert':
             c=alerts.settings()
