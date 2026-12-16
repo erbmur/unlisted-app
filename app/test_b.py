@@ -341,7 +341,7 @@ with tempfile.TemporaryDirectory() as temp, patch.dict(os.environ,FDB_HOME=temp,
         updates.daily()
         get.assert_called_once()
         assert get.call_args.args==(updates.SOURCE,) and updates.status()['available']
-        get.return_value.json.return_value=dict(tag_name='v0.8.1')
+        get.return_value.json.return_value=dict(tag_name='v0.9.0')
         op('checkRelease')
         assert not updates.status()['available']
         get.side_effect=updates.httpx.ConnectError('offline')
@@ -367,7 +367,7 @@ with tempfile.TemporaryDirectory() as temp, patch.dict(os.environ,FDB_HOME=temp,
                 self.respond(dict(capabilities=['completion']))
             else:
                 self.respond(dict(message=dict(content=json.dumps(dict(
-                    summary='A preference form',next_step='Verify the sender',reply='Please clarify.')))))
+                    category='form',confidence='medium',summary='A preference form',next_step='Verify the sender',reply='Please clarify.')))))
         def respond(self,d):
             self.send_response(200)
             self.end_headers()
@@ -437,6 +437,55 @@ with tempfile.TemporaryDirectory() as temp, patch.dict(os.environ,FDB_HOME=temp,
         assert records.unsent(storage.load())==records.unsent(legacy)
         op('aiDiscard',revision=revision())
         print('PASS legacy paste, preview, analysis and private draft without changing mail history')
+        assert op('detail')['analysis']['origin']=='paste'
+        def arrival(body):
+            state=storage.load()
+            incoming=dict(body=body,date='2026-12-19',sender='hidden@example.org')
+            local_ai.mark(incoming)
+            state['requests'][ref].setdefault('desk_in',[]).append(incoming)
+            storage.save(state)
+            return storage.load()
+        arrival('Old reply')
+        op('aiSave',mode='assisted',instructions='Two bullets',notify='on',**dest)
+        assert not local_ai.tick() and not op('detail')['analysis']
+        op('notifications',url='http://notify:8080/test',provider='webhook',at='08:00',review='on')
+        prior=arrival('Verify test@example.org https://example.org/private')
+        with patch('smtplib.SMTP_SSL') as mail:
+            assert local_ai.tick() and not local_ai.tick()
+            assert storage.load()==prior
+            assert 'Two bullets' in str(calls[-1]) and 'example.org' not in str(calls[-1])
+            result=op('detail')['analysis']
+            assert result['status']=='suggested' and result['category']=='form'
+            assert 'A preference form' not in str(api.fdb_request_history(ref))
+            with patch.object(alerts,'post',return_value=True) as post:
+                alerts.tick()
+                alerts.tick()
+                notices=[x.args[2:] for x in post.call_args_list if x.args[1]=='analysis']
+                assert notices==[('New inbox analyses: 1. Check Unlisted.',dict(analysed=1))]
+            op('aiAccept',id=result['id'])
+            assert op('detail')['analysis']['status']=='accepted'
+            rejected_ai('aiDismiss',id=result['id'])
+            op('aiDismiss',id=op('detail')['analysis']['id'])
+            assert op('detail')['analysis']['status']=='dismissed' and storage.load()==prior
+            op('aiSave',mode='automatic',**dest)
+            for i,(category,level,reply,expected) in enumerate([
+                    ('acknowledgement','high','','automatic'),('processing','high','','automatic'),
+                    ('acknowledgement','medium','','suggested'),('processing','high','Question','suggested'),
+                    ('deletion_claim','high','','suggested'),('identity_check','high','','suggested')]):
+                before=arrival('Message '+str(i))
+                with patch.object(local_ai,'infer',return_value=dict(category=category,confidence=level,
+                          reply=reply,summary='Example',next_step='Check')):
+                    assert local_ai.tick() and op('detail')['analysis']['status']==expected
+                    assert storage.load()==before
+            arrival('Timeout')
+            with patch.object(local_ai,'infer',side_effect=ValueError()):
+                assert local_ai.tick() and not local_ai.tick()
+                assert op('detail')['analysis']['status']=='failed'
+            arrival('Cancelled')
+            with patch.object(local_ai,'infer',side_effect=lambda *_: op('aiOff')):
+                assert local_ai.tick() and not op('detail')['analysis']
+            mail.assert_not_called()
+        print('PASS intelligent inbox, consent, privacy, stale labels, count alerts, failure and unchanged campaign')
         op('aiOff')
         assert not local_ai.config() and not op('detail')['suggestion']
         server.shutdown()
