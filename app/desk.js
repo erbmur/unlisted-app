@@ -76,7 +76,7 @@ function aiSettings(){
  const c=data.ai||{};
  return `<form class="card" data-op="aiSave" id="aiSettings" autocomplete="off">
  <div class="spread"><h2>Local AI · Ollama</h2><span class="pill">${c.model?esc(c.mode||'manual'):'Off'}</span></div>
- <p>Manual mode lets you edit each excerpt. Assisted and Automatic send the latest new matched reply to Ollama after sync. Redaction can miss personal details. The server may retain prompts.</p>
+ <p>Manual mode lets you edit each excerpt. Assisted and Automatic send the latest ambiguous matched reply to Ollama after sync. Redaction can miss personal details. The server may retain prompts.</p>
  <div class="pair"><div>${field('endpoint','Ollama base URL',c.endpoint||'','url','required placeholder="http://spark:11434"')}
  <div class="actions">${btn('Find models','aiModels')}</div></div>
  <div>${field('model','Installed model',c.model||'','text','required list="localModels" placeholder="Choose or type a model name"')}
@@ -220,7 +220,7 @@ function downloadCSV(){
  link.download='unlisted-'+data.analytics.today+'.csv';link.click();setTimeout(()=>URL.revokeObjectURL(link.href),30000)
 }
 function releases(){
- const u=data.updates||{current:'0.9.0'};
+ const u=data.updates||{current:'0.10.0'};
  return `<div class="card"><div class="spread"><h2>Software updates</h2><span class="pill">Installed v${esc(u.current)}</span></div>
  <p>${u.failed?'Check failed. Try again later. ':''}${u.available?'Update available · v'+esc(u.latest):u.latest&&!u.failed?'Up to date':!u.checked?'No checks yet':''} ${u.checked?' · '+esc(stamp(u.checked)):''}</p>
  <div class="flex">${btn('Check now','checkRelease')}${btn(u.automatic?'Disable daily checks':'Enable daily checks','watchRelease',u.automatic?'off':'on')}<a style="color:var(--accent)" href="https://github.com/erbmur/unlisted-app/releases/latest" target="_blank" rel="noreferrer">View release ↗</a></div>
@@ -263,7 +263,7 @@ function settings(){
  <form data-op="gmail" class="card" style="margin-top:16px"><h2>Gmail</h2><p>${data.connection?'Last verified '+esc(stamp(data.connection.date)):data.gmail?'Key stored • Test needed':'No key configured'}</p>
  ${data.preview?field('password','App password (leave blank to retest)','','password','autocomplete="new-password"')+'<p>Uses SMTP and IMAP login only. Stores the key on this host after success. Use HTTPS or an SSH tunnel.</p><button>Test and save</button>':btn('Check inbox','sync')}</form></div></div>
  <div class="pair"><div class="card"><h2>Snapshots</h2><p>Local records, including correspondence. Credentials are separate.</p>${btn('Create snapshot','backup')}${data.backups.map(x=>`<div class="event spread"><small>${esc(x)}</small>${data.preview?btn('Restore','restore',x):''}</div>`).join('')}</div>
- <div class="card"><h2>System</h2><p>Unlisted 0.9.0 · Read-only MCP and report key</p><code>SHA-256 · ${esc(data.fingerprint)}</code><div class="flex actions">${btn('Rotate key','rotate')}${btn('Refresh directory','refresh')}</div><p>Refreshing the registry may change brokers and draft recipients.</p></div></div>
+ <div class="card"><h2>System</h2><p>Unlisted 0.10.0 · Read-only MCP and report key</p><code>SHA-256 · ${esc(data.fingerprint)}</code><div class="flex actions">${btn('Rotate key','rotate')}${btn('Refresh directory','refresh')}</div><p>Refreshing the registry may change brokers and draft recipients.</p></div></div>
  ${releases()}${aiSettings()}${notifications()}<div class="card"><h2>Mailbox jobs</h2>${data.jobs.length?data.jobs.map(x=>'<details><summary>'+esc(stamp(x.started)+' • '+x.stage)+'</summary><pre>'+esc(JSON.stringify(x,null,2))+'</pre></details>').join(''):'No jobs recorded in this instance.'}</div>`
 }
 function show(html){id('detail').innerHTML=html;if(!id('modal').open)id('modal').showModal();id('modal').scrollTop=0}
@@ -278,7 +278,7 @@ let openedRevision='';
 function advice(r){
  const flags=r.review;
  if(flags.includes('uncertain_delivery'))return ['Delivery uncertain','Check the exact reference in Gmail Sent before retrying. Delivery is blocked.'];
- if(flags.includes('unconfirmed'))return ['Verify sender','The match could not be confirmed. Compare the sender and reference in Gmail before acting.'];
+ if(flags.includes('unconfirmed')||flags.includes('stranger'))return ['Verify sender','The match could not be confirmed. Compare the sender and reference in Gmail before acting.'];
  if(flags.includes('bounced')||r.state==='bounced')return ['Delivery failed','Check the original delivery report and the broker’s current contact details.'];
  if(flags.includes('id_wall')||r.state==='id_wall')return ['Identity check','Review the identification request independently before providing documents.'];
  if(r.state==='form'||flags.includes('use_form'))return ['Check form','Check what the form actually covers. An advertising opt-out alone does not confirm erasure. Only record a form you submitted.'];
@@ -326,6 +326,27 @@ function timeline(d,r){
   return '<details class="'+(m.fromBroker?'incoming':'outgoing')+'" '+(m===newest?'open':'')+'><summary>'+esc(label)+'<small>'+esc(stamp(when(m)))+'</small></summary><p>'+esc(m.fromBroker?m.sender:m.to)+'</p><b>'+esc(m.subject)+'</b><pre>'+esc(m.body||'No text available')+'</pre>'+(m.truncated?'<p>Excerpt only. Read the full message in Gmail.</p>':'')+'</details>'
  }).join('')+'</div>'+(!d.sent.length?letter(d,'Stored request text · original email unavailable'):'')+(!newest?'<p>No incoming message text stored. Check Gmail using the request reference.</p>':'')
 }
+const outcomeNames={done:'Deletion reported',no_record:'No records held',received:'Acknowledgement received',waiting:'Awaiting further response',ignore:'Ignore response',replay:'Trust this reply and reprocess',remember:'Trust domain and reprocess',forget:'Forget domain'};
+function outcomePanel(d,r,blocked){
+ const x=d.senderCheck;
+ if(!x)return '';
+ const latest=d.incoming.at(-1), e=x.evidence||{}, a=e.authentication;
+ const closed=['done','no_record','draft','bounced'].includes(r.state);
+ const waiting=['sent','acknowledged'].includes(r.state);
+ const action=(choice,domain='')=>`<button type="button" data-c="outcome" data-v="${choice}" data-ref="${esc(r.ref)}" data-check="${esc(d.check)}" data-domain="${esc(domain)}">${esc(outcomeNames[choice])}${choice==='forget'?' · '+esc(domain):''}</button>`;
+ const label=outcomeNames[x.classification]||x.classification.replaceAll('_',' ');
+ return `<div class="guidance"><b>Sender and outcome</b>
+ ${latest?`<p>Python reads the latest saved reply as <strong>${esc(label)}</strong>${latest.ignored?' · Ignored':''}.</p>
+ <small>Sender · ${esc(x.domain||'Unknown')} · Registered email · ${esc(x.registered||'Unknown')}</small>
+ <p>Request reference · ${x.reference?'Matches':'Missing or conflicting'}<br>Original subject · ${x.subject?'Matches':'Different or unavailable'}<br>Website or policy domain · ${x.website?'Matches':'No match'}${x.approved?' · Previously approved':''}</p>
+ ${a?`<small>In-Reply-To · ${e.thread?'Matches':'No match'}<br>SPF · ${esc(a.spf)} · DKIM · ${esc(a.dkim)} · DMARC · ${esc(a.dmarc)}<br>Aligned authentication · ${e.aligned?'Passed':'Unverified'}</small>`:'<p>Authentication and thread headers were not saved. Verify the sender in Gmail.</p>'}
+ ${latest.verified_alternate?'<p>Alternate sender checks passed. Python applied the outcome.</p>':''}`:'<p>No saved reply. Check Gmail before recording an outcome.</p>'}
+ ${!data.preview&&!blocked&&!closed&&r.sent?`
+ ${x.canReplay&&(waiting||x.classification!=='received')?`<p>Check the sender and full reply first. Reprocessing applies the Python result above.</p><div class="flex">${action('replay')}${x.remember?action('remember',x.domain):''}</div>`:''}
+ <details><summary>Record outcome manually</summary><p>Record what the broker reported. Closing a request sets aside its queued mail. Waiting and acknowledgement keep the deadline and sending holds.</p>
+ <div class="flex">${action('done')}${action('no_record')}${waiting?action('received')+action('waiting'):''}${latest&&!latest.ignored?action('ignore'):''}</div></details>`:''}
+ ${data.preview?'':x.domains.map(k=>action('forget',k)).join('')}</div>`
+}
 async function openRow(ref){
  const row=data.items.find(x=>x.ref===ref),d=await api('/api/action',{op:'detail',ref});
  const r={...row,...d,sent:row.sent};
@@ -342,7 +363,7 @@ async function openRow(ref){
  (blocked?'':(r.review.length?btn('Close review','resolve',ref):r.resolved?btn('Reopen review','reopen',ref):'')+(r.state==='form'?btn('Record form submission','form',ref):''))+btn('Broker details','broker',r.key)+'</div>'+
  (d.url?'<p>Directory website or policy page</p><code>'+esc(d.url)+'</code>':'')+
  '<h3>Conversation</h3><p>Newest saved messages first · All times are local to London.</p>'+timeline(d,r)+
- aiPanel(d,ref)+
+ outcomePanel(d,r,blocked)+aiPanel(d,ref)+
  (queued?'<h3>Outbox</h3>'+queued:'')+
  '<h3>Private notes</h3><p>Stored with this campaign and its backups. Never included in outgoing letters or MCP.</p>'+
  (d.notes||[]).slice().reverse().map(n=>'<div class="event"><small>'+esc(stamp(n.date))+'</small><div class="note">'+esc(n.text)+'</div></div>').join('')+
@@ -377,6 +398,14 @@ document.addEventListener('click',e=>{
   return
  }
  guard(async()=>{
+ if(c==='outcome'){
+  const {ref,check,domain}=a.dataset;
+  const warning=v==='forget'?'Remove this domain approval for this broker?':v==='ignore'?'Hide this review and keep existing sending holds?':
+    (v==='remember'?'Remember '+domain+' for this broker. Future replies still require thread and authentication checks. ':'')+
+    'Have you verified the sender and outcome? A final outcome closes this request and sets aside its queued mail. Nothing will be sent.';
+  if(!confirm(outcomeNames[v]+' — '+warning))return;
+  await change('outcome',{ref,choice:v,check,domain,revision:openedRevision});return
+ }
  if(c==='dry'||c==='reviewRun')return inspectRun(c==='reviewRun');
  if(c==='run'){let [day,hash]=v.split(':');return change(c,{day,hash})}
  if(c==='reload')return refresh();

@@ -16,6 +16,8 @@ window.addEventListener('load', async () => {
   await click('.thread');
   if (!document.querySelector('dialog[open] .incoming[open]')) throw Error('Thread closed');
   if (!document.querySelector('dialog[open] .note')) throw Error('Note missing');
+  if(!document.querySelector('#detail').textContent.includes('Sender and outcome'))throw Error('Missing sender check');
+  if(document.querySelector('button[data-c=outcome]'))throw Error('Writable demo');
   await click("#aiPanel summary");
   await click("button[data-c=aiAnalyse]");
   if (!document.querySelector("#aiDraft")?.value.includes("erasure")) throw Error("AI sample missing");

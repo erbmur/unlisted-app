@@ -28,6 +28,8 @@ for i,r in enumerate(items):
         d['incoming'][0].update(kind='use_form',recorded_at='2026-12-07T10:13:00+00:00')
         d['notes']=[dict(date='2026-12-07T11:00:00+00:00',text='Check whether their preferences page also covers deletion.')]
     last=(d['incoming'] or [{}])[-1]
+    if last:
+        d['senderCheck']=dict(domain='example.org',registered='example.org',domains=[],website=False,reference=False,classification=last['kind'])
     r['thread']=dict(count=len(d['incoming']),unread=sum(not m.get('read_local') for m in d['incoming']),last=last.get('recorded_at',last.get('date','')),subject=last.get('subject',''),sender=last.get('sender',''),notes=len(d.get('notes',[])))
 from app.insights import summary
 from datetime import date

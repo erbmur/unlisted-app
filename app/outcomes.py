@@ -1,0 +1,168 @@
+"""Conservative cross-domain handling. No network, model, sending or drafting."""
+import html
+import re
+from urllib.parse import urlsplit
+
+import mode as b
+import threads
+from fuck_data_brokers import addresses, inbound, person, records, replies
+
+FINAL = ('done', 'no_record')
+CLEAR = FINAL + ('received',)
+WAITING = ('sent', 'acknowledged')
+
+
+def sites(broker):
+    domains = set()
+    for key in ('website', 'rights_url'):
+        try:
+            u = urlsplit(addresses.web_address(broker.get(key)))
+            if u.hostname and not u.username and not u.password:
+                domains.add(u.hostname.removeprefix('www.'))
+        except ValueError:
+            continue
+    return domains
+
+
+def headers(msg, r):
+    # Use only Gmail's first Authentication-Results, never ARC or quoted text.
+    sender = addresses.sender(msg['From'])
+    domain = addresses.plain_domain(sender)
+    single = (len(msg.get_all('From', [])) == 1 and not msg['From'].defects
+              and len(msg['From'].addresses) == 1 and len(msg.get_all('Subject', [])) == 1)
+    parent = str(msg.get('In-Reply-To', '')).strip()
+    thread = bool(len(msg.get_all('In-Reply-To', [])) == 1
+                  and re.fullmatch(r'<[^<>\s]+@[^<>\s]+>', parent)
+                  and parent in (r.get('sent_ids') or []))
+    auth = ' '.join(str(msg.get('Authentication-Results', '')).lower().split())
+    checks = {k:'unknown' for k in ('dkim','spf','dmarc')}
+    aligned = set()
+    parts = auth.split(';')
+    if parts[0].strip() == 'mx.google.com' and domain and single:
+        for part in parts[1:]:
+            part = re.sub(r'\([^()]*\)', ' ', part).strip()
+            m = re.match(r'(spf|dkim|dmarc)=(\w+)\b', part)
+            if not m or '(' in part or ')' in part:
+                continue
+            k, value = m.groups()
+            if value not in ('pass','fail','softfail','none','neutral','temperror','permerror'):
+                continue
+            checks[k] = value
+            field = {'dkim':r'header\.[id]', 'spf':r'smtp\.mailfrom', 'dmarc':r'header\.from'}[k]
+            prefix = '' if k == 'dmarc' else r'(?:[^\s@]*@)?'
+            if value == 'pass' and re.search(r'\s'+field+'='+prefix+re.escape(domain)+r'(?:\s|$)',part):
+                aligned.add(k)
+    passed = ('dmarc' in aligned and checks['dmarc']=='pass'
+              and any(k in aligned and checks[k]=='pass' for k in ('dkim','spf'))
+              and not inbound.fails_sender_checks(msg))
+    return dict(thread=thread, authentication=checks, aligned=passed, single=single)
+
+
+def inspect(s, r):
+    broker = s['brokers'][r['broker']]
+    trusted = s.get('desk_domains',{}).get(r['broker'],[])
+    entry = (r.get('desk_in') or [{}])[-1]
+    sender = addresses.sender(entry.get('sender'))
+    domain = addresses.plain_domain(sender)
+    own = addresses.email_domain(broker.get('email'))
+    evidence = entry.get('evidence',{})
+    safe_domain = bool(domain and '.' in domain and domain not in inbound.SHARED_MAIL
+                       and domain not in {addresses.email_domain(v) for v in person.own_emails(s['profile'])}
+                       and evidence.get('single',True))
+    subject = entry.get('subject','')
+    body = entry.get('body') or ''
+    refs = set(re.findall(r'req-[a-f0-9]{8}', (subject+' '+body).lower()))
+    match = refs == {r['ref']} and r['ref'] in subject.lower()
+    plain = html.unescape(re.sub(r'<[^<>]+>', ' ', body)) if entry.get('html') else body
+    classification = 'unavailable'
+    if plain and not entry.get('truncated') and len(plain)<=replies.READ_LIMIT:
+        try:
+            words = replies.without_our_words(plain,replies.our_letters(s,r))
+            classification = replies.classify(words,s.get('learned',()))
+            if classification in FINAL and replies.left_out(person.for_broker(s['profile'],broker),words,r['body']):
+                classification = 'partial'
+        except (KeyError,TypeError,ValueError):
+            classification = 'unavailable'
+    original = r.get('subject','')
+    subject_match = bool(original and ' '.join(re.sub(r'(?i)^(?:re:\s*)+', '', subject).split()).casefold()
+                         == ' '.join(original.split()).casefold())
+    website = domain in sites(broker)
+    approved = domain in trusted
+    strong = bool(safe_domain and match and (website or approved) and evidence.get('thread')
+                  and evidence.get('aligned') and entry.get('kind')=='stranger'
+                  and not entry.get('html') and not entry.get('ignored') and not entry.get('truncated'))
+    return dict(domain=domain, registered=own, website=website, approved=approved,
+                domains=trusted, remember=safe_domain and not approved and domain!=own,
+                reference=match, subject=subject_match, evidence=evidence, classification=classification,
+                strong=strong, canReplay=bool(match and classification in CLEAR
+                    and not entry.get('ignored') and entry.get('kind') not in ('bounced','delayed','unreadable')))
+
+
+def apply(s, r, kind, reason):
+    if kind in FINAL:
+        records.clear_mail(s,lambda item:item['ref']==r['ref'],sent=False)
+        r['state']=kind
+    elif kind in ('received','waiting'):
+        if r['state'] not in WAITING:
+            raise ValueError('Only open waiting requests can change receipt status.')
+        r['state']='acknowledged' if kind=='received' else 'sent'
+    else:
+        raise ValueError('Unsupported outcome.')
+    r.pop('desk_approval',None)
+    if kind!='waiting':
+        records.log(r,'Reply: '+kind+'.')
+    records.log(r,reason+' • '+kind)
+    if kind in FINAL:
+        r.pop('desk_resolved',None)
+    else:
+        # Resolve this review visibly without removing any sending holds.
+        r['desk_resolved']=b.digest([b.reasons(s,r),len(r.get('log',[])),len(r.get('desk_in',[]))])
+
+
+def process(s,r,entry,result):
+    if result['kind']!='stranger' or r['state'] not in WAITING or s.get('gmail_uncertain'):
+        return
+    info=inspect(s,r)
+    kind=info['classification']
+    if (info['strong'] and kind in CLEAR and not b.reasons(s,r)
+            and r.get('via')!='form' and not r.get('answers')
+            and r.get('sent_at') and not any(x['ref']==r['ref'] for x in s.get('mail',[]))):
+        apply(s,r,kind,'Automatic cross-domain check passed')
+        entry.update(kind=kind,verified_alternate=True)
+        result.update(kind=kind,meaning=replies.MEANING[kind])
+
+
+def decide(s,r,queue,d):
+    info=inspect(s,r)
+    if d.get('revision')!=threads.revision(r,queue) or d.get('check')!=b.digest(info):
+        raise ValueError('Message or sender evidence changed. Reopen the conversation.')
+    action=d.get('choice')
+    if action=='forget':
+        if d.get('domain') not in info['domains']:
+            raise ValueError('Unknown domain.')
+        info['domains'].remove(d['domain'])
+        records.log(r,'Removed a broker-specific sender domain.')
+        return 'Domain approval removed'
+    if (not r.get('sent_at') or r['state'] in FINAL+('draft','bounced',)
+            or s.get('gmail_uncertain') or (b.CONTROL/'run').exists()):
+        raise ValueError('Check delivery, queued dispatch and current state first.')
+    if action=='ignore':
+        if not r.get('desk_in'):
+            raise ValueError('No saved reply.')
+        r['desk_in'][-1]['ignored']=True
+        r.pop('desk_approval',None)
+        records.log(r,'Latest reply ignored by user. Holds retained.')
+        r['desk_resolved']=b.digest([b.reasons(s,r),len(r.get('log',[])),len(r['desk_in'])])
+        return 'Message ignored. Campaign state unchanged'
+    if action in ('replay','remember'):
+        if not info['canReplay'] or (action=='remember' and not info['remember']):
+            raise ValueError('This reply needs an explicit manual decision.')
+        if action=='remember':
+            s.setdefault('desk_domains',{}).setdefault(r['broker'],[]).append(info['domain'])
+            records.log(r,'Approved a sender domain for this broker.')
+        kind=info['classification']
+        apply(s,r,kind,'User verified sender and reprocessed saved reply')
+    else:
+        kind=action
+        apply(s,r,kind,'Manual outcome')
+    return 'Recorded '+kind.replace('_',' ')+'. No email sent'

@@ -278,6 +278,8 @@ def tick():
     items=results()
     for ref,r in s['requests'].items():
         messages=r.get('desk_in')
+        if r.get('state') in ('done','no_record') or (messages and messages[-1].get('ignored')):
+            continue
         if not messages or messages[-1].get('ai_generation')!=c['generation'] or current(items,ref,r):
             continue
         text=preview(s,r)
@@ -292,7 +294,7 @@ def tick():
         with guard():
             latest=b.storage.load()
             row=latest['requests'].get(ref)
-            if (b.master() and config()==c and row and source(row)==source(r)
+            if (b.master() and config()==c and row and row.get("state") not in ("done","no_record") and source(row)==source(r)
                     and preview(latest,row)==text and not current(results(),ref,row)):
                 save_result(ref,row,c,answer,'inbox',None)
         return True
