@@ -2,7 +2,7 @@ import traceback, sys, time, json, os
 from pathlib import Path
 import httpx
 import mode as b
-import local_ai, outcomes
+import local_ai, outcomes, processing
 from fuck_data_brokers import inbound,tracker,storage
 from mailbase import validate, deliver, day
 
@@ -26,6 +26,18 @@ def run(s,key,minute,live,manual=None):
     from unittest.mock import patch
     import email,email.policy
     original=inbound.read_message
+    upstream=inbound.replies.read_reply
+    def gated(state,ref,text):
+        row=state['requests'][ref]
+        words=inbound.replies.without_our_words(text,inbound.replies.our_letters(state,row))
+        kind=inbound.replies.classify(words,state.get('learned',()))
+        if kind=='bounced':
+            return upstream(state,ref,text)
+        if (processing.level(state)=='manual' or kind in outcomes.CLEAR+('unclear',)):
+            # Defer changes until the original message headers have been checked.
+            return dict(ref=ref,broker=state['brokers'][row['broker']]['name'],kind='unclear',answer=None,
+                        meaning='Check the reply',candidate=kind)
+        return upstream(state,ref,text)
     def capture(*args,**kwargs):
         result=original(*args,**kwargs)
         if result and result.get('ref') in s['requests']:
@@ -39,9 +51,12 @@ def run(s,key,minute,live,manual=None):
                            date=b.now().date().isoformat(),recorded_at=b.now().isoformat(timespec='seconds'),
                            kind=result.get('kind','unknown'),read_local=False)
                 r['desk_in']=(r.get('desk_in',[])+[entry])[-10:]
+                entry['processing']=processing.level(s)
                 entry['html']=bool(part and part.get_content_subtype()=='html')
                 entry['truncated'] |= len(str(msg.get('from','')))>300 or len(str(msg.get('subject','')))>300
                 entry['evidence']=outcomes.headers(msg,r)
+                if result.get('candidate'):
+                    entry['candidate']=result['candidate']
                 outcomes.process(s,r,entry,result)
                 if entry['kind'] in ('unclear','unconfirmed','stranger','unknown'):
                     if outcomes.inspect(s,r)['classification'] not in outcomes.CLEAR:
@@ -49,7 +64,7 @@ def run(s,key,minute,live,manual=None):
             except Exception:
                 r.pop('desk_resolved',None)
         return result
-    with patch.object(inbound,'read_message',capture):
+    with patch.object(inbound,'read_message',capture), patch.object(inbound.replies,'read_reply',gated):
         events=inbound.inbox(s,password=key,missing=missing,connect=CheckedInbox)
     if missing:
         raise RuntimeError('INBOX unavailable')

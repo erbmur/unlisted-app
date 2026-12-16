@@ -11,7 +11,7 @@ Track personal data removal requests from one private dashboard. Preview the let
   <img alt="Dashboard showing eight fictional removal requests, two reviews and the remaining daily allowance" src="docs/light.png">
 </picture>
 
-Try it offline by downloading [Unlisted-Demo.html](https://github.com/erbmur/unlisted-app/releases/download/v0.10.0/Unlisted-Demo.html) and opening it in a browser. The demo uses fictional records and disables changes.
+Try it offline by downloading [Unlisted-Demo.html](https://github.com/erbmur/unlisted-app/releases/download/v0.11.0/Unlisted-Demo.html) and opening it in a browser. The demo uses fictional records and disables changes.
 
 ## What it does
 
@@ -43,7 +43,7 @@ Existing connections start in **Manual**. Choose an inbox mode in **Settings →
 
 Background modes apply to new mail only. Saving AI settings cancels pending work. Stop automation to suspend background analysis. Pausing sending alone leaves it running. A call already sent cannot be recalled. Refresh Inbox to filter suggested, applied or failed analyses. Retry failures manually. Optional analysis notifications send a count via the configured notification service.
 
-The newest interpretation per request, including suggested text and results from pasted excerpts, is stored in control/analysis.json. It can include private details. Protect this folder and full backups. New replies hide older interpretations. Disabling AI removes the connection and keeps saved results. Reanalysis replaces a result. AI cannot send mail, submit forms, confirm deletion, release holds, close reviews, change deadlines or call tools. Inbox labels never alter campaign status. Private notes and AI results stay out of MCP. The offline demo uses a fixed example.
+The newest interpretation per request, including suggested text and results from pasted excerpts, is stored in control/analysis.json. It can include private details. Protect this folder and full backups. New replies hide older interpretations. Disabling AI removes the connection and keeps saved results. Reanalysis replaces a result. AI cannot send mail, submit forms, confirm deletion, release holds, close reviews, change deadlines or call tools. Accepting a label alone leaves the tracker unchanged. The separate Autonomous policy below can record a verified receipt. Private notes and AI results stay out of MCP. The offline demo uses a fixed example.
 
 
 ## Analytics and updates
@@ -68,12 +68,22 @@ The mail worker checks every 20 seconds. Pause all automation to suspend notific
 
 Non-2xx responses fail, including redirects. Failed alerts retry after 15 minutes, tests do not. There is one pending entry per event type. Newer alerts can replace older ones and interrupted deliveries can repeat. Saving preferences resets pending alerts and starts a fresh baseline. Only the latest attempt appears in Settings. The destination and token live in a restricted plaintext file in control/notifications.json. Protect full backups. Choosing Off deletes the saved destination. The signed-in dashboard shows the complete saved URL, including webhook paths and query parameters. Keep it out of screenshots. The separate token stays hidden and is reused only for the same provider and URL. HTTP sends the token and alert in clear text. Prefer HTTPS.
 
+## Reply processing
+
+Select a campaign mode in **Automation → Reply processing**. This setting is separate from Ollama and outbound sending.
+
+- **Manual** leaves incoming replies for review. Delivery failures continue to be tracked.
+- **Assisted** (default) recognises authenticated routine receipts, processing notices and out-of-office messages. A broker may replace your subject with its own ticket number. Without a matching thread or reference, a routine acknowledgement also needs a recognised ticket and receipt phrase, the registered sender domain and only one open request for that domain. Truncated messages remain for review.
+- **Autonomous** additionally settles clear verified Python outcomes. With **Local AI → Automatic**, a high-confidence acknowledgement or progress label on a new ambiguous first reply can record receipt only after independent authentication and request matching. Pasted, edited and historical labels are excluded. The model cannot settle a request, compose automatic mail or change deadlines.
+
+**Acknowledged · Waiting** means the request is open. **Reminder held** signals a review hold even after clearing the review. For previously verified v0.10 receipts, check **Previously acknowledged** before restoring eligible reminders. Only explicitly selected recovery restores these older holds in bulk. Check the original email first. Existing daily caps and sending settings apply. **Automation activity** lists recent decisions. Clearing a review never records a deletion.
+
 ## Sender checks and outcomes
 
 Open **Review** and select a request. **Sender and outcome** compares the latest saved reply with the broker directory and the outgoing message. It runs the original Python classifier locally, even for a sender marked as a stranger. A reference or matching subject alone cannot verify the sender. Older replies lack saved authentication and threading evidence. Check the full message in Gmail and verify the sender independently.
 
 - **Trust this reply and reprocess** applies the displayed Python outcome once. **Trust domain and reprocess** also remembers the exact sender domain for this broker. Use **Forget domain** in the request to remove approval. Neither choice changes the destination of outgoing mail.
-- **Record outcome manually** is available for sent, open requests, including older cases without saved text. Record deletion only when explicitly reported by the broker. **No records held** is a separate closed outcome. Both set aside outstanding mail for this request. Waiting and acknowledgement preserve deadlines and existing sending holds. Ignoring hides the current review without settling the request.
+- **Record outcome manually** is available for sent, open requests, including older cases without saved text. Record deletion only when explicitly reported by the broker. **No records held** is a separate closed outcome. Both set aside outstanding mail for this request. Waiting preserves deadlines and holds. Explicitly verifying a single acknowledgement can remove a matching receipt hold. Ignoring hides the current review without settling the request.
 - For new plain-text alternate-domain replies, automatic handling requires a unique matching request reference in the subject, an exact sent Message-ID in In-Reply-To, the broker's website or rights-page domain (ignoring www) or a domain you approved, plus Gmail DMARC and corresponding DKIM or SPF pass evidence for the sender domain. This uses the first Authentication-Results header from Gmail and relies on Gmail's inbound checks. Only clear, complete receipt, no-record and deletion outcomes on eligible waiting requests can pass. Other replies stay available for review. The original tracker continues handling ordinary registered contacts.
 - Sender checks run independently of Ollama. Background AI is reserved for ambiguous new messages. A local review decision never sends mail or calls the model.
 
@@ -81,7 +91,7 @@ Open **Review** and select a request. **Sender and outcome** compares the latest
 
 **Inbox** groups matched replies by request. Search by broker, reference, latest sender or latest subject. The badge counts conversations with unread messages. **Mark read** and **Mark unread** apply to the whole local thread and leave Gmail untouched. Existing saved messages start unread. The worker keeps up to ten incoming excerpts per request, each up to 16,000 characters. Attachments and remote images stay out of the dashboard.
 
-**Review** also includes requests with no stored email. Filter by the suggested next step, then open a request to compare incoming and outgoing correspondence, review a queued draft or record a completed form. An unconfirmed match is not proof of a broker response. Use **Closed** to find reviews you have dismissed. Closing a review does not confirm erasure or remove a sending hold. New replies can reopen it.
+**Review** also includes requests with no stored email. Filter by the suggested next step, then open a request to compare incoming and outgoing correspondence, review a queued draft or record a completed form. An unconfirmed match is not proof of a broker response. Use **Review cleared** to find reviews you have dismissed. Closing a review does not confirm erasure or remove a sending hold. New replies can reopen it.
 
 Notes are stored in the local campaign and its backups. They are excluded from letters, activity summaries and MCP tools. If the conversation changes while you are reading, refresh before taking action. No mailbox rescan or data migration is needed when upgrading from v0.4.0. Previously processed messages with no stored body remain in Gmail only.
 
@@ -91,7 +101,7 @@ Use an x86-64 Linux host with rootful Docker, Compose v2, Bash, curl and OpenSSL
 
 ```bash
 mkdir unlisted-service && cd unlisted-service
-release=https://github.com/erbmur/unlisted-app/releases/download/v0.10.0
+release=https://github.com/erbmur/unlisted-app/releases/download/v0.11.0
 curl -fsSLO "$release/compose.registry.yaml"
 curl -fsSLO "$release/install.sh"
 less install.sh
@@ -115,7 +125,7 @@ Back up your deployment first, pause sending and let current jobs finish. Keep t
 
 If switching from a v0.3.0 source build, download the new compose.registry.yaml asset into your existing deployment folder. Use `docker compose -f compose.registry.yaml --profile mail` in place of `docker compose --profile mail` below. Keep using that file for future operations. Check your port binding and any local customisations first.
 
-Set UNLISTED_VERSION in the deployment .env to the desired compatible tag, for example 0.10.0. Run as your Docker administrator.
+Set UNLISTED_VERSION in the deployment .env to the desired compatible tag, for example 0.11.0. Run as your Docker administrator.
 
 ```bash
 docker compose --profile mail pull

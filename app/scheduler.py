@@ -56,6 +56,8 @@ def main():
     threading.Thread(target=listen,daemon=True).start()
     previous=None
     reconcile=0
+    decision_check=0
+    import processing
     while True:
         if not (b.CONTROL/'cutover').exists(): return
         (b.CONTROL/'heartbeat').touch()
@@ -79,6 +81,12 @@ def main():
             wake.clear()
             reconcile=time.monotonic()+3600
             jobs.work('sync')
+        if time.monotonic()>=decision_check:
+            decision_check=time.monotonic()+15
+            try:
+                processing.consume()
+            except (Exception,SystemExit) as exc:
+                print('Decision check deferred',type(exc).__name__,flush=True)
         if b.receiving(): wake.wait(5)
         else: time.sleep(3)
 

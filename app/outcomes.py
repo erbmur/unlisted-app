@@ -4,6 +4,7 @@ import re
 from urllib.parse import urlsplit
 
 import mode as b
+import processing
 import threads
 from fuck_data_brokers import addresses, inbound, person, records, replies
 
@@ -83,6 +84,10 @@ def inspect(s, r):
                 classification = 'partial'
         except (KeyError,TypeError,ValueError):
             classification = 'unavailable'
+    if entry.get('routine')=='received':
+        classification='received'
+    elif entry.get('routine')=='away':
+        classification='out_of_office'
     original = r.get('subject','')
     subject_match = bool(original and ' '.join(re.sub(r'(?i)^(?:re:\s*)+', '', subject).split()).casefold()
                          == ' '.join(original.split()).casefold())
@@ -120,15 +125,25 @@ def apply(s, r, kind, reason):
 
 
 def process(s,r,entry,result):
-    if result['kind']!='stranger' or r['state'] not in WAITING or s.get('gmail_uncertain'):
+    if (r['state'] not in WAITING or s.get('gmail_uncertain') or processing.level(s)=='manual'
+            or result['kind'] not in ('stranger','unconfirmed','unclear')):
         return
     info=inspect(s,r)
     kind=info['classification']
-    if (info['strong'] and kind in CLEAR and not b.reasons(s,r)
+    routine=processing.regular(s,r,entry,info)
+    if routine and not b.reasons(s,r):
+        processing.record(s,r,entry,routine,'Python')
+        entry.update(kind='received',routine=routine)
+        result.update(kind='received',meaning='Deadline retained')
+        return
+    direct=(entry.get('candidate')==kind and info['reference'] and info['domain']==info['registered']
+            and info['evidence'].get('aligned') and not entry.get('html'))
+    if (processing.level(s)=='autonomous' and (info['strong'] or direct) and kind in FINAL and not b.reasons(s,r)
             and r.get('via')!='form' and not r.get('answers')
             and r.get('sent_at') and not any(x['ref']==r['ref'] for x in s.get('mail',[]))):
-        apply(s,r,kind,'Automatic cross-domain check passed')
-        entry.update(kind=kind,verified_alternate=True)
+        apply(s,r,kind,'Automatic sender check passed')
+        processing.log(s,r,'Python · '+kind.replace('_',' '))
+        entry.update(kind=kind,verified_alternate=info['strong'])
         result.update(kind=kind,meaning=replies.MEANING[kind])
 
 
@@ -165,4 +180,14 @@ def decide(s,r,queue,d):
     else:
         kind=action
         apply(s,r,kind,'Manual outcome')
+    if kind=='received' and r.get('desk_in'):
+        last=r['desk_in'][-1]
+        if processing.ticket(last):
+            r.setdefault('their_ref',processing.ticket(last))
+        if (len(r['desk_in'])==1 and last.get('kind') in processing.ROUTINE
+                and set(b.reasons(s,r))=={last['kind']} and not r.get('via')):
+            r['manual_flags']=[x for x in r.get('manual_flags',[]) if x!=last['kind']]
+            records.log(r,'User verified receipt. Reminder hold removed.')
+            r.pop('desk_resolved',None)
+    processing.log(s,r,'Reviewed · '+kind.replace('_',' '))
     return 'Recorded '+kind.replace('_',' ')+'. No email sent'

@@ -9,6 +9,7 @@ await openRow(data.items[0].ref);assert(nodes.detail.innerHTML.includes('contact
 assert(nodes.detail.innerHTML.includes('Check whether their preferences'));
 filter='Verify sender';mailRows();assert(nodes.list.innerHTML.includes('Blue Finch'));assert(!nodes.list.innerHTML.includes('Orchid Index'));
 go('Inbox');assert.equal((nodes.list.innerHTML.match(/data-c="open"/g)||[]).length,5);
+data.items[3].resolved=true;data.items[3].held=true;mailRows();assert(nodes.list.innerHTML.includes('Acknowledged · Waiting'));assert(nodes.list.innerHTML.includes('Reminder held'));assert(!nodes.list.innerHTML.includes('>Closed<'));
 filter='Unread';mailRows();assert.equal((nodes.list.innerHTML.match(/data-c="open"/g)||[]).length,2);
 query='contact@example.org';mailRows();assert.equal((nodes.list.innerHTML.match(/data-c="open"/g)||[]).length,1);
 const fixture=data.details[data.items[0].ref];fixture.incoming[0].body='<img src=x onerror=alert(1)>';await openRow(data.items[0].ref);

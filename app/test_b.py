@@ -335,13 +335,13 @@ with tempfile.TemporaryDirectory() as temp, patch.dict(os.environ,FDB_HOME=temp,
     with patch.object(updates.httpx,'get') as get:
         updates.daily()
         get.assert_not_called()
-        get.return_value.json.return_value=dict(tag_name='v0.11.0')
+        get.return_value.json.return_value=dict(tag_name='v0.12.0')
         api.action(dict(op='watchRelease',ref='on'))
         updates.daily()
         updates.daily()
         get.assert_called_once()
         assert get.call_args.args==(updates.SOURCE,) and updates.status()['available']
-        get.return_value.json.return_value=dict(tag_name='v0.10.0')
+        get.return_value.json.return_value=dict(tag_name='v0.11.0')
         op('checkRelease')
         assert not updates.status()['available']
         get.side_effect=updates.httpx.ConnectError('offline')
@@ -501,6 +501,7 @@ with tempfile.TemporaryDirectory() as temp, patch.dict(os.environ,FDB_HOME=temp,
     r=tracker.prepare(s,1)[0]
     ref=r['ref']
     tracker.mark_sent(s,[ref])
+    s['desk_processing']='autonomous'
     r['sent_ids']=['<outgoing@example.org>']
     base=copy.deepcopy(s)
     body='We do not hold any personal information or records matching the details provided in your request.'
@@ -573,3 +574,68 @@ with tempfile.TemporaryDirectory() as temp, patch.dict(os.environ,FDB_HOME=temp,
     blocked('no_record')
     smtp.assert_not_called()
     print('PASS sender evidence, authenticated alternate, legacy no-record replay, domain approval, holds and manual outcomes')
+
+    import processing
+    def receipt(level='assisted',sender='example.org',subject='(Request ID: ABCDEFGHJ) Request logged successfully',
+                body='Your privacy enquiry is in our queue.',duplicate=False,passed=True):
+        state=copy.deepcopy(base)
+        state['desk_processing']=level
+        if duplicate:
+            state['requests']['req-11111111']=dict(state['requests'][ref],ref='req-11111111')
+        evidence=auth.replace('partner.example',sender) if passed else ''
+        raw=('From: Agent <team@'+sender+'>\r\nSubject: '+subject+'\r\nAuthentication-Results: '+evidence+'\r\n\r\n'+body).encode()
+        def receive(state,**kw):
+            row=state['requests'][ref]
+            return [jobs.inbound.read_message(state,state['profile'],{ref:row},set(),set(),ref,
+                    'subject' if ref in subject else 'domain',raw)]
+        with patch.object(jobs.inbound,'inbox',side_effect=receive):
+            jobs.run(state,'dummy',540,False)
+        return storage.load()['requests'][ref]
+    row=receipt()
+    assert row['state']=='acknowledged' and row['their_ref']=='ABCDEFGHJ' and not op('detail')['held']
+    assert row['due_at']==r['due_at']
+    assert receipt(duplicate=True)['state']=='sent'
+    assert receipt(passed=False)['state']=='sent'
+    assert receipt(level='manual')['state']=='sent'
+    assert receipt(body='Please click this link to verify your identity.')['state']=='sent'
+    assert receipt(subject='Out of office '+ref,body='I am on annual leave.')['state']=='sent'
+    assert not op('detail')['held']
+    assert receipt(subject='Re: '+r['subject'],body=body)['state']=='sent'
+    assert receipt(level='autonomous',subject='Re: '+r['subject'],body=body)['state']=='no_record'
+    assert receipt(level='autonomous',subject='Re: '+r['subject'],body=body,passed=False)['state']=='sent'
+    # Simulate the v0.10 manual acknowledgement with a retained sender hold.
+    receipt(passed=False)
+    old=storage.load()
+    row=old['requests'][ref]
+    row['desk_in'][0].pop('evidence')
+    row['desk_in'][0]['truncated']=True
+    outcomes.apply(old,row,'received','Manual outcome')
+    storage.save(old)
+    assert processing.recovery(old)==[ref] and not b.review(old,row)
+    dash=op('dashboard')
+    assert dash['items'][0]['held'] and dash['recover']==[ref]
+    op('processing',level='autonomous',recover=dash['recoverKey'])
+    healed=storage.load()
+    assert not op('detail')['held'] and op('detail')['ticket']=='ABCDEFGHJ'
+    assert healed['requests'][ref]['due_at']==r['due_at'] and not processing.recovery(healed)
+    healed['requests'][ref]['due_at']=1
+    tracker.chase(healed)
+    assert b.eligible(healed,True)[0]['label']=='reminder'
+    row['manual_flags'].append('bounced')
+    assert not processing.recovery(old)
+    receipt(passed=False)
+    decide('received')
+    assert not op('detail')['held'] and op('detail')['state']=='acknowledged'
+    # Local AI can only apply an authenticated, ambiguous receipt in Autonomous mode.
+    cfg=dict(mode='automatic',generation='sample',model='example')
+    b.write(b.CONTROL/'ollama.json',cfg)
+    for passed in (False,True):
+        row=receipt(level='autonomous',subject='Follow-up '+ref,body='The team has your file.',passed=passed)
+        with local_ai.guard():
+            local_ai.save_result(ref,row,cfg,dict(category='processing',confidence='high',reply='',summary='Pending',next_step='Wait'),'inbox',None)
+        processing.consume()
+        processing.consume()
+        assert op('detail')['state']==('acknowledged' if passed else 'sent')
+        assert op('detail')['held']!=passed
+    smtp.assert_not_called()
+    print('PASS processing modes, legacy hold recovery, AI boundaries, receipts, deadlines and reminders')
