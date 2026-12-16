@@ -36,7 +36,7 @@ dialog{margin:auto;border:1px solid var(--rule);background:var(--light);color:va
 </g></symbol></svg>
 <div id="login" hidden><form id="access" class="card"><div class="brand"><svg><use href="#shield"/></svg>Unlisted</div><h1>Sign in</h1><p>Take back your digital footprint.</p><label>Username<input name="user" autocomplete="username" value="admin" required></label><label>Password<input type="password" name="password" autocomplete="current-password" required></label><button class="primary">Sign in →</button></form></div>
 <div id="shell" hidden>
-<aside><div class="brand"><svg><use href="#shield"/></svg>Unlisted</div><nav id="nav"></nav><div id="asidefoot"><small>Unlisted  /  v0.8.0</small><button id="logout">Sign out</button></div></aside>
+<aside><div class="brand"><svg><use href="#shield"/></svg>Unlisted</div><nav id="nav"></nav><div id="asidefoot"><small>Unlisted  /  v0.8.1</small><button id="logout">Sign out</button></div></aside>
 <main><header><div><small id="mode"></small><h1 id="title"></h1></div><div class="flex"><button id="theme" title="Change colour theme"></button><button id="refresh">↻ Refresh</button></div></header>
 <div id="banner"></div><div id="content"></div>
 <footer id="foot"></footer></main></div>
@@ -148,12 +148,17 @@ function aiPanel(d,ref){
  <p>${d.stale?'New mail arrived. Review this older draft before using it.':'For manual use in Gmail. Nothing has been queued.'}</p>
  <textarea id="approvedText" readonly rows="6" aria-label="Saved reply">${esc(saved.text)}</textarea>
  <div class="flex actions">${btn('Select text','aiSelect')}${btn('Discard draft','aiDiscard',ref)}</div></div>`:'';
- if(!d.incoming.length||!c?.model)return panel;
- return panel+`<details class="guidance" id="aiPanel"><summary>Review with local AI · ${esc(c.model)}</summary>
- <p>Latest saved reply only. Check the excerpt for personal information and remove quoted text. Redaction is approximate. This server may retain prompts.</p>
+ if(!c?.model)return panel+'<div class="guidance"><b>Local AI is off</b><p>Connect Ollama to review a saved or pasted reply.</p>'+btn('Open AI settings','aiSettings')+'</div>';
+ const paste=!d.excerpt?.trim();
+ return panel+`<details class="guidance" id="aiPanel" ${paste?'open':''}><summary>Review with local AI · ${esc(c.model)}</summary>
+ ${paste?`<p>Search Gmail for <code>${esc(ref)}</code>. Paste only the broker’s reply below. Pasted text stays out of your campaign history.</p>
+ <label>Reply from Gmail<textarea id="aiPaste" rows="5" maxlength="4000" placeholder="Paste the reply body without headers, signatures or quoted messages"></textarea></label>
+ <div class="flex actions">${btn('Preview redacted text','aiPreview',ref)}<small>Up to 4,000 characters · No AI call yet</small></div>`:''}
+ <div id="aiReview" ${paste?'hidden':''}>
+ <p>Check the excerpt for personal information and remove quoted text. Redaction is approximate. This server may retain prompts.</p>
  <label>Text to send to ${esc(c.endpoint)}<textarea rows="6" id="aiExcerpt" maxlength="4000">${esc(d.excerpt||'')}</textarea></label>
  <div class="flex actions">${btn(sample?'Show example':'Analyse excerpt','aiAnalyse',ref,'primary')}<small>Up to 4,000 characters</small></div>
- <div id="aiResult" aria-live="polite"></div></details>`
+ <div id="aiResult" aria-live="polite"></div></div></details>`
 }
 async function analyseReply(ref){
  const result=id('aiResult'), input=id('aiExcerpt'), excerpt=input.value.trim();
@@ -163,7 +168,7 @@ async function analyseReply(ref){
  try{
   const a=sample?{summary:'The sender points to advertising preferences without confirming erasure.',next_step:'Check the official privacy page and ask for a separate erasure response.',reply:'Thank you for your response. Could you confirm whether my erasure request has been processed separately from the advertising opt-out?'}:
     await api('/api/action',{op:'aiAnalyse',ref,revision:openedRevision,excerpt,destination:data.ai});
-  if(!result.isConnected||!id('modal').open)return;
+  if(!result.isConnected||!id('modal').open||input.value.trim()!==excerpt||id('aiReview').hidden)return;
   result.innerHTML=`<h3>${sample?'Fictional example':'Model interpretation'}</h3><p>${esc(a.summary)}</p>
     <b>Suggested next step</b><p>${esc(a.next_step)}</p>
     <p>Check the original message and sender. AI can make mistakes. No status changes or sends.</p>
@@ -173,6 +178,9 @@ async function analyseReply(ref){
  }catch(e){result.textContent=e.message}finally{input.readOnly=false}
 }
 document.addEventListener('input',e=>{
+ if(e.target.id==='aiPaste'){
+  id('aiReview').hidden=true;id('aiExcerpt').value='';id('aiResult').textContent='';
+ }
  if(e.target.id==='aiExcerpt')id('aiResult').textContent='';
  if(e.target.form?.id==='aiSettings'&&e.target.name==='endpoint'){
   id('localModels').innerHTML='';id('modelPick').hidden=true;id('modelStatus').textContent='Find models at the new address.'
@@ -232,7 +240,7 @@ function downloadCSV(){
  link.download='unlisted-'+data.analytics.today+'.csv';link.click();setTimeout(()=>URL.revokeObjectURL(link.href),30000)
 }
 function releases(){
- const u=data.updates||{current:'0.8.0'};
+ const u=data.updates||{current:'0.8.1'};
  return `<div class="card"><div class="spread"><h2>Software updates</h2><span class="pill">Installed v${esc(u.current)}</span></div>
  <p>${u.failed?'Check failed. Try again later. ':''}${u.available?'Update available · v'+esc(u.latest):u.latest&&!u.failed?'Up to date':!u.checked?'No checks yet':''} ${u.checked?' · '+esc(stamp(u.checked)):''}</p>
  <div class="flex">${btn('Check now','checkRelease')}${btn(u.automatic?'Disable daily checks':'Enable daily checks','watchRelease',u.automatic?'off':'on')}<a style="color:var(--accent)" href="https://github.com/erbmur/unlisted-app/releases/latest" target="_blank" rel="noreferrer">View release ↗</a></div>
@@ -275,7 +283,7 @@ function settings(){
  <form data-op="gmail" class="card" style="margin-top:16px"><h2>Gmail</h2><p>${data.connection?'Last verified '+esc(stamp(data.connection.date)):data.gmail?'Key stored • Test needed':'No key configured'}</p>
  ${data.preview?field('password','App password (leave blank to retest)','','password','autocomplete="new-password"')+'<p>Uses SMTP and IMAP login only. Stores the key on this host after success. Use HTTPS or an SSH tunnel.</p><button>Test and save</button>':btn('Check inbox','sync')}</form></div></div>
  <div class="pair"><div class="card"><h2>Snapshots</h2><p>Local records, including correspondence. Credentials are separate.</p>${btn('Create snapshot','backup')}${data.backups.map(x=>`<div class="event spread"><small>${esc(x)}</small>${data.preview?btn('Restore','restore',x):''}</div>`).join('')}</div>
- <div class="card"><h2>System</h2><p>Unlisted 0.8.0 · Read-only MCP and report key</p><code>SHA-256 · ${esc(data.fingerprint)}</code><div class="flex actions">${btn('Rotate key','rotate')}${btn('Refresh directory','refresh')}</div><p>Refreshing the registry may change brokers and draft recipients.</p></div></div>
+ <div class="card"><h2>System</h2><p>Unlisted 0.8.1 · Read-only MCP and report key</p><code>SHA-256 · ${esc(data.fingerprint)}</code><div class="flex actions">${btn('Rotate key','rotate')}${btn('Refresh directory','refresh')}</div><p>Refreshing the registry may change brokers and draft recipients.</p></div></div>
  ${releases()}${aiSettings()}${notifications()}<div class="card"><h2>Mailbox jobs</h2>${data.jobs.length?data.jobs.map(x=>'<details><summary>'+esc(stamp(x.started)+' • '+x.stage)+'</summary><pre>'+esc(JSON.stringify(x,null,2))+'</pre></details>').join(''):'No jobs recorded in this instance.'}</div>`
 }
 function show(html){id('detail').innerHTML=html;if(!id('modal').open)id('modal').showModal();id('modal').scrollTop=0}
@@ -380,7 +388,7 @@ document.addEventListener('click',e=>{
  let a=e.target.closest('[data-c]');if(!a)return;
  let {c,v}=a.dataset;
  if(c==='aiAnalyse'){
-  if(!busy&&!a.disabled){
+  if(!busy&&!a.disabled&&!id('aiReview').hidden){
    a.disabled=true;
    analyseReply(v).catch(err=>note(err.message)).finally(()=>{a.disabled=false})
   }
@@ -391,6 +399,18 @@ document.addEventListener('click',e=>{
  if(c==='run'){let [day,hash]=v.split(':');return change(c,{day,hash})}
  if(c==='reload')return refresh();
  if(c==='csv')return downloadCSV();
+ if(c==='aiSettings'){
+  id('modal').close();go('Settings');id('aiSettings').scrollIntoView({block:'center'});return
+ }
+ if(c==='aiPreview'){
+  const input=id('aiPaste'),text=input.value;
+  if(!text.trim())throw Error('Paste a reply first.');
+  const {excerpt}=sample?{excerpt:'Fictional advertising preferences reply.'}:
+    await api('/api/action',{op:c,ref:v,text,revision:openedRevision,destination:data.ai});
+  if(!input.isConnected||text!==input.value||!id('modal').open)return;
+  id('aiExcerpt').value=excerpt;id('aiResult').textContent='';id('aiReview').hidden=false;
+  id('aiExcerpt').focus();return
+ }
  if(c==='aiModels')return findModels();
 
  if(c==='aiSelect'){id('approvedText').select();return}
@@ -423,6 +443,9 @@ document.addEventListener('submit',e=>{
  await api('/api/password',vals);form.reset();login();note('Password changed. Sign in with your new password.')
  }else await change(form.dataset.op,vals)})
 });
+id('modal').onclose=()=>{
+ if(!id('modal').open&&id('aiPaste'))id('detail').textContent='';
+};
 id('refresh').onclick=()=>guard(refresh);
 id('logout').onclick=()=>guard(async()=>{if(sample){note('Offline demo');return}await api('/logout',{});login()});
 function theme(t){document.documentElement.dataset.theme=t==='system'?(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'):t;id('theme').textContent={dark:'☾ Dark',light:'☀ Light',system:'◐ System'}[t];id('theme').dataset.choice=t}

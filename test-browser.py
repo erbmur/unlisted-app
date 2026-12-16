@@ -27,6 +27,17 @@ window.addEventListener('load', async () => {
   filter.dispatchEvent(new Event('change'));
   if (document.querySelectorAll('.thread').length !== 1) throw Error('Filter failed');
   if (document.documentElement.scrollWidth > innerWidth+1) throw Error('Horizontal overflow');
+  await click('.thread');
+  if (!document.querySelector('#aiPanel[open]') || !document.querySelector('#aiReview').hidden) throw Error('Missing legacy panel');
+  const pasted=document.querySelector('#aiPaste');
+  pasted.value='This is a test';
+  await click('button[data-c=aiPreview]');
+  if(document.querySelector('#aiReview').hidden)throw Error('No preview');
+  await click('button[data-c=aiAnalyse]');
+  if(!document.querySelector('#aiDraft'))throw Error('No draft');
+  pasted.dispatchEvent(new Event('input',{bubbles:true}));
+  if(!document.querySelector('#aiReview').hidden||document.querySelector('#aiDraft'))throw Error('Stale text');
+  document.querySelector('dialog').close();
   await click('nav button[data-v="Settings"]');
   if (document.querySelector('form[data-op="notifications"] select').value !== 'off') throw Error('Notifications must default off');
   const prefs = document.querySelector('form[data-op="notifications"]');

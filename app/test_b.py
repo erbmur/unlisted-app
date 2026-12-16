@@ -341,7 +341,7 @@ with tempfile.TemporaryDirectory() as temp, patch.dict(os.environ,FDB_HOME=temp,
         updates.daily()
         get.assert_called_once()
         assert get.call_args.args==(updates.SOURCE,) and updates.status()['available']
-        get.return_value.json.return_value=dict(tag_name='v0.8.0')
+        get.return_value.json.return_value=dict(tag_name='v0.8.1')
         op('checkRelease')
         assert not updates.status()['available']
         get.side_effect=updates.httpx.ConnectError('offline')
@@ -419,6 +419,24 @@ with tempfile.TemporaryDirectory() as temp, patch.dict(os.environ,FDB_HOME=temp,
         assert op('detail')['stale']
         rejected_ai('aiKeep',revision=rev,destination=dest,text='Stale reply')
         op('aiDiscard',revision=revision())
+        legacy=storage.load()
+        legacy['requests'][ref].pop('desk_in')
+        storage.save(legacy)
+        old=dict(revision=revision(),destination=dest)
+        count=len(calls)
+        assert not op('detail')['incoming'] and not op('detail')['excerpt']
+        rejected_ai('aiPreview',text=' ',**old)
+        paste=op('aiPreview',text='Visit https://example.org/opt-out for test@example.org. Example Person',**old)['excerpt']
+        assert 'Visit' in paste and '@' not in paste and 'https' not in paste and 'Example Person' not in paste
+        assert len(calls)==count
+        assert op('aiAnalyse',excerpt=paste,**old)['reply']=='Please clarify.'
+        assert calls[-1][1]['messages'][1]['content']==paste
+        assert storage.load()==legacy
+        op('aiKeep',text='Local only',**old)
+        assert op('detail')['suggestion']['text']=='Local only' and not op('detail')['incoming']
+        assert records.unsent(storage.load())==records.unsent(legacy)
+        op('aiDiscard',revision=revision())
+        print('PASS legacy paste, preview, analysis and private draft without changing mail history')
         op('aiOff')
         assert not local_ai.config() and not op('detail')['suggestion']
         server.shutdown()

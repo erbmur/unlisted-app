@@ -113,7 +113,10 @@ def configure(d):
 def preview(s,r):
     if not r.get('desk_in'):
         return ''
-    body=r['desk_in'][-1].get('body','')
+    return redact(s,r['desk_in'][-1].get('body') or '')
+
+
+def redact(s,body):
     text=html.unescape(re.sub(r'<[^>]{1,512}>',' ',body))
     text=re.split(r'(?im)^\s*(?:On .{1,300} wrote:|-----Original Message-----|From: )',text)[0]
     text=re.sub(r'(?m)^>.*','',text)
@@ -132,7 +135,7 @@ def source(r):
 def validate(s,d):
     r=s['requests'][d['ref']]
     queue=[m for m in b.records.unsent(s) if m['ref']==d['ref']]
-    if not r.get('desk_in') or d.get('revision')!=threads.revision(r,queue):
+    if d.get('revision')!=threads.revision(r,queue):
         raise ValueError('Conversation changed. Reopen it before continuing.')
     if not config() or config()!=d.get('destination'):
         raise ValueError('AI settings changed. Refresh and try again.')
