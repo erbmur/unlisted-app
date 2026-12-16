@@ -2,6 +2,7 @@ import traceback, sys, time, json, os
 from pathlib import Path
 import httpx
 import mode as b
+import local_ai
 from fuck_data_brokers import inbound,tracker,storage
 from mailbase import validate, deliver, day
 
@@ -37,6 +38,7 @@ def run(s,key,minute,live,manual=None):
                 entry=dict(subject=str(msg.get('subject',''))[:300],sender=str(msg.get('from',''))[:300],body=body[:16000],truncated=len(body)>16000,
                            date=b.now().date().isoformat(),recorded_at=b.now().isoformat(timespec='seconds'),
                            kind=result.get('kind','unknown'),read_local=False)
+                local_ai.mark(entry)
                 r['desk_in']=(r.get('desk_in',[])+[entry])[-10:]
             except Exception:
                 r.pop('desk_resolved',None)

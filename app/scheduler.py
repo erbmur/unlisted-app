@@ -49,6 +49,8 @@ def main():
     if not ACCOUNT.endswith('@gmail.com') or not Path('/run/gmail-key').is_file():
         raise SystemExit('Configure the dedicated Gmail account first')
     import alerts, logging
+    import local_ai
+    threading.Thread(target=local_ai.loop,daemon=True).start()
     logging.getLogger("httpx").setLevel(logging.WARNING)
     threading.Thread(target=alerts.loop,daemon=True).start()
     threading.Thread(target=listen,daemon=True).start()

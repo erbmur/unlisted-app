@@ -11,7 +11,7 @@ Track personal data removal requests from one private dashboard. Preview the let
   <img alt="Dashboard showing eight fictional removal requests, two reviews and the remaining daily allowance" src="docs/light.png">
 </picture>
 
-Try it offline by downloading [Unlisted-Demo.html](https://github.com/erbmur/unlisted-app/releases/download/v0.8.1/Unlisted-Demo.html) and opening it in a browser. The demo uses fictional records and disables changes.
+Try it offline by downloading [Unlisted-Demo.html](https://github.com/erbmur/unlisted-app/releases/download/v0.9.0/Unlisted-Demo.html) and opening it in a browser. The demo uses fictional records and disables changes.
 
 ## What it does
 
@@ -30,10 +30,21 @@ Local AI is optional and disabled by default. The web container needs direct acc
 1. In **Settings → Local AI**, enter the base URL (for example `http://spark:11434`). Use the address reachable from the container. Localhost refers to the web container.
 2. Select **Find models**, choose a model and select **Verify and enable**. Discovery and verification send no campaign content.
 3. Open a request and expand **Review with local AI**. If the original body is missing, find the reference in Gmail, paste only the reply and choose **Preview redacted text**. This sends the paste to your own Unlisted server for redaction, without recording a reply or contacting Ollama. Edit the latest excerpt to remove anything sensitive. Redaction of profile details, quoted text, email addresses, links and numbers is best effort. Input is limited to 4,000 characters.
-4. Select **Analyse excerpt**. The request contains the reviewed text, a fixed prompt and model settings. The result is advisory. Check the original sender, request and message before relying on it.
+4. Select **Analyse excerpt**. The request contains the reviewed text, a system prompt, optional style instructions and model settings. The result is advisory. Check the original sender, request and message before relying on it.
 5. Edit any suggested reply and choose **Approve and save locally** to keep a private draft with the request. This replaces any earlier local draft. It is included in campaign backups. Copy the text into Gmail manually if appropriate. Check existing scheduled replies separately to avoid duplicates.
 
-The assistant cannot call tools, send mail, submit forms, mark deletions, close reviews or alter the outbox. It does not run during inbox sync, expose drafts to MCP or include private notes in its prompt. A changed conversation invalidates pending analysis and marks an older saved draft when the incoming messages change. Disable AI from Settings to remove the connection. Saved drafts remain until discarded. The offline demo uses a fixed illustrative response.
+### Intelligent inbox
+
+Existing connections start in **Manual**. Choose an inbox mode in **Settings → Local AI**. Save with **Verify and enable**.
+
+- **Manual** sends only excerpts you review and submit. Open any older request to analyse its latest reply again. Paste the body again if it was never stored.
+- **Assisted** lets the mail worker send the newest matched reply per request to your Ollama server after sync, without preview. The worker needs network access to Ollama. Choose **Accept label** or **Dismiss** in the conversation.
+- **Automatic** also applies acknowledgement and progress labels when the model reports high confidence and proposes no reply. All other labels require review. Confidence is a model estimate and can be wrong.
+
+Background modes apply to new mail only. Saving AI settings cancels pending work. Stop automation to suspend background analysis. Pausing sending alone leaves it running. A call already sent cannot be recalled. Refresh Inbox to filter suggested, applied or failed analyses. Retry failures manually. Optional analysis notifications send a count via the configured notification service.
+
+The newest interpretation per request, including suggested text and results from pasted excerpts, is stored in control/analysis.json. It can include private details. Protect this folder and full backups. New replies hide older interpretations. Disabling AI removes the connection and keeps saved results. Reanalysis replaces a result. AI cannot send mail, submit forms, confirm deletion, release holds, close reviews, change deadlines or call tools. Inbox labels never alter campaign status. Private notes and AI results stay out of MCP. The offline demo uses a fixed example.
+
 
 ## Analytics and updates
 
@@ -71,7 +82,7 @@ Use an x86-64 Linux host with rootful Docker, Compose v2, Bash, curl and OpenSSL
 
 ```bash
 mkdir unlisted-service && cd unlisted-service
-release=https://github.com/erbmur/unlisted-app/releases/download/v0.8.1
+release=https://github.com/erbmur/unlisted-app/releases/download/v0.9.0
 curl -fsSLO "$release/compose.registry.yaml"
 curl -fsSLO "$release/install.sh"
 less install.sh
@@ -95,7 +106,7 @@ Back up your deployment first, pause sending and let current jobs finish. Keep t
 
 If switching from a v0.3.0 source build, download the new compose.registry.yaml asset into your existing deployment folder. Use `docker compose -f compose.registry.yaml --profile mail` in place of `docker compose --profile mail` below. Keep using that file for future operations. Check your port binding and any local customisations first.
 
-Set UNLISTED_VERSION in the deployment .env to the desired compatible tag, for example 0.8.1. Run as your Docker administrator.
+Set UNLISTED_VERSION in the deployment .env to the desired compatible tag, for example 0.9.0. Run as your Docker administrator.
 
 ```bash
 docker compose --profile mail pull

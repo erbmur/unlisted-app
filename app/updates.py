@@ -4,7 +4,7 @@ import re
 import httpx
 import mode as b
 
-VERSION='0.8.1'
+VERSION='0.9.0'
 SOURCE='https://api.github.com/repos/erbmur/unlisted-app/releases/latest'
 
 

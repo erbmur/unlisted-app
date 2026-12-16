@@ -19,6 +19,7 @@ window.addEventListener('load', async () => {
   await click("#aiPanel summary");
   await click("button[data-c=aiAnalyse]");
   if (!document.querySelector("#aiDraft")?.value.includes("erasure")) throw Error("AI sample missing");
+  if(!document.querySelector("#aiResult").textContent.includes("Advertising opt-out"))throw Error("Missing classification");
   if (document.querySelector("#aiPanel button[data-c=aiKeep]")) throw Error("Demo can save");
   document.querySelector('dialog').close();
   await click('button[data-v="Review"]');
@@ -39,6 +40,7 @@ window.addEventListener('load', async () => {
   if(!document.querySelector('#aiReview').hidden||document.querySelector('#aiDraft'))throw Error('Stale text');
   document.querySelector('dialog').close();
   await click('nav button[data-v="Settings"]');
+  if(document.querySelectorAll("#aiSettings select[name=mode] option").length!==3)throw Error("Missing modes");
   if (document.querySelector('form[data-op="notifications"] select').value !== 'off') throw Error('Notifications must default off');
   const prefs = document.querySelector('form[data-op="notifications"]');
   const url = prefs.elements.namedItem('url');

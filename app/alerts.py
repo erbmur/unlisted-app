@@ -8,6 +8,7 @@ from urllib.parse import urlsplit
 
 import httpx
 import mode as b
+import local_ai
 
 
 def read(path):
@@ -80,7 +81,16 @@ def snapshot(s):
             flags[b.digest(ref)] = b.digest([review, r.get('desk_in', [{}])[-1].get('recorded_at')
                                              if r.get('desk_in') else None])
         bounces += sum(bool(m.get('bounced')) for m in r.get('desk_out',[]))
-    return dict(flags=flags, bounces=bounces, uncertain=bool(s.get('gmail_uncertain')))
+    ai={}
+    try:
+        cfg=local_ai.config()
+        if cfg.get('notify'):
+            for ref,item in local_ai.results().items():
+                if item.get('origin')=='inbox' and item.get('generation')==cfg.get('generation') and item.get('category'):
+                    ai[b.digest(ref)]=item['source']
+    except (ValueError,OSError,AttributeError):
+        pass
+    return dict(ai=ai,flags=flags, bounces=bounces, uncertain=bool(s.get('gmail_uncertain')))
 
 
 def post(c, event, message, counts):
@@ -121,6 +131,12 @@ def tick():
     s = b.storage.load()
     prev = journal['previous']
     current = snapshot(s)
+    completed=sum(prev.get('ai',{}).get(k)!=v for k,v in current['ai'].items())
+    if not current['ai']:
+        queue.pop('analysis',None)
+    elif completed:
+        n=completed+queue.get('analysis',['',{'analysed':0}])[1]['analysed']
+        queue['analysis']=[f"New inbox analyses: {n}. Check Unlisted.",dict(analysed=n)]
     count = sum(prev['flags'].get(k)!=v for k,v in current['flags'].items())
     if c['review'] and count:
         queue['review'] = [f"Requests needing review: {len(current['flags'])}. Open Review in Unlisted.",

@@ -112,8 +112,12 @@ def locked():
 def dashboard(s):
     profile=s.get('profile') or {}
     rows=b.rows(s)
+    analyses=local_ai.results()
     for row in rows:
         r=s['requests'][row['ref']]
+        item=local_ai.current(analyses,row['ref'],r)
+        if item:
+            row['aiLabel']={k:item.get(k) for k in ('category','status','confidence')}
         row.update(thread=threads.summary(r),key=r['broker'],history=r.get('log',[]),resolved=bool(b.reasons(s,r) and not row['review']))
     skip=set(s.get('skip',[]))
     directory=sorted([dict(key=k,name=v['name'],email=bool(v.get('email')),excluded=k in skip) for k,v in s['brokers'].items()],key=lambda x:x['name'].lower())
@@ -145,6 +149,7 @@ def action(d):
     with lock,storage.one_at_a_time():
         s=storage.load()
         if op=='dashboard': return dashboard(s)
+        if op in ('aiAccept','aiDismiss'): return local_ai.decide(s,d)
         if op=='aiPreview':
             local_ai.validate(s,d)
             text=d.get('text','')
@@ -279,7 +284,7 @@ def action(d):
                 storage.save(s)
                 return dict(message='Local draft updated. Nothing queued.')
             if op=='detail':
-                return dict(excerpt=local_ai.preview(s,r) if local_ai.config() else '',suggestion=r.get('desk_suggestion'),stale=r.get('desk_suggestion',{}).get('source')!=local_ai.source(r),revision=threads.revision(r,queue),notes=r.get('desk_notes',[]),
+                return dict(analysis=local_ai.current(local_ai.results(),ref,r),excerpt=local_ai.preview(s,r) if local_ai.config() else '',suggestion=r.get('desk_suggestion'),stale=r.get('desk_suggestion',{}).get('source')!=local_ai.source(r),revision=threads.revision(r,queue),notes=r.get('desk_notes',[]),
                             review=b.review(s,r),state=r['state'],history=r.get('log',[]),
                             resolved=bool(b.reasons(s,r) and not b.review(s,r)),subject=r.get('subject'),body=r.get('body'),sent=r.get('desk_out',[]),
                             incoming=r.get('desk_in',[]),url=addresses.form_url(broker),to=broker.get('email'),

@@ -1,4 +1,6 @@
-"""On-demand text advice only. No sending, tools, campaign writes or cloud fallback."""
+"""Local text advice only. No sending, tools, campaign writes or cloud fallback."""
+import fcntl, secrets, time
+from contextlib import contextmanager
 import html
 import ipaddress
 import json
@@ -20,10 +22,29 @@ Summarise the sender's claims and recommend a safe next step in concise British 
 Distinguish advertising opt-outs from erasure. Flag ambiguity and suspicious requests.
 Never assert that deletion or sender identity has been verified. Do not invent facts or legal claims.
 Draft a brief plain-text response with no personal details, links or signature only if useful.
-Leave reply empty for suspicious messages or if no reply is needed."""
-FIELDS = ('summary','next_step','reply')
+Leave reply empty for suspicious messages or if no reply is needed.
+[removed] indicates local redaction, never a reason for suspicion. Do not infer missing details.
+Use at most two short sentences per field. Do not repeat the next step in the summary.
+Use acknowledgement only for receipt without action required. Use processing for a progress update.
+Use deletion_claim only for an explicit claim of erasure. If unsure use unclear and low confidence.
+Do not guess deadlines. Do not include links or identifying information."""
+KINDS = ['acknowledgement','processing','form','identity_check','advertising_opt_out',
+         'deletion_claim','no_record','refusal','suspicious','unclear']
+LEVELS = ['low','medium','high']
+FIELDS = ('category','confidence','summary','next_step','reply')
 SCHEMA = dict(type='object',properties={k:dict(type='string') for k in FIELDS},
               required=list(FIELDS),additionalProperties=False)
+
+
+SCHEMA['properties']['category']['enum']=KINDS
+SCHEMA['properties']['confidence']['enum']=LEVELS
+
+
+@contextmanager
+def guard():
+    with (b.CONTROL/'analysis.lock').open('a') as file:
+        fcntl.flock(file,fcntl.LOCK_EX)
+        yield
 
 
 def config():
@@ -98,7 +119,8 @@ def verify(target,model):
 def configure(d):
     path=b.CONTROL/'ollama.json'
     if d['op']=='aiOff':
-        path.unlink(missing_ok=True)
+        with guard():
+            path.unlink(missing_ok=True)
         return dict(message='Local AI disabled.')
     raw=d['endpoint'].strip().rstrip('/')
     target=connect(raw)
@@ -106,7 +128,19 @@ def configure(d):
         return dict(models=models(target))
     model=d['model'].strip()
     verify(target,model)
-    b.write(path,dict(endpoint=raw,model=model))
+    mode=d.get('mode','manual')
+    instructions=d.get('instructions','').strip()
+    if mode not in ('manual','assisted','automatic') or len(instructions)>600:
+        raise ValueError('Check the analysis mode and instructions.')
+    options=dict(endpoint=raw,model=model)
+    if mode!='manual':
+        options.update(mode=mode,generation=secrets.token_hex(16))
+    if instructions:
+        options.update(instructions=instructions)
+    if d.get('notify')=='on':
+        options.update(notify=True)
+    with guard():
+        b.write(path,options)
     return dict(message='Local AI ready. Open a conversation to review a reply.')
 
 
@@ -152,22 +186,123 @@ def analyse(d,lock):
         text=d.get('excerpt','').strip()
         if not 1<=len(text)<=4000:
             raise ValueError('Review an excerpt of up to 4,000 characters.')
-        target=connect(c['endpoint'])
-        verify(target,c['model'])
-        if c!=config():
-            raise ValueError('AI settings changed.')
-        result=call(target,'chat',dict(model=c['model'],stream=False,think=False,format=SCHEMA,
-                    options=dict(temperature=0.1,num_predict=900),
-                    messages=[dict(role='system',content=SYSTEM),dict(role='user',content=text)]))
-        try:
-            response=json.loads(result['message']['content'])
-            if not isinstance(response,dict) or set(response)!=set(FIELDS) or any(
-                not isinstance(v,str) or len(v)>3000 for v in response.values()) or not response['summary'].strip():
-                raise ValueError()
-        except (TypeError,KeyError,ValueError):
-            raise ValueError('Model returned an incomplete suggestion. Try another local model.') from None
-        with lock,b.storage.one_at_a_time():
-            validate(b.storage.load(),d)
-        return response
+        answer=infer(c,text)
+        with lock,b.storage.one_at_a_time(),guard():
+            s=b.storage.load()
+            r=validate(s,d)
+            kind='paste' if not preview(s,r) else 'edited' if text!=preview(s,r) else 'manual'
+            return save_result(d['ref'],r,c,answer,kind,d.get('previous'))
     finally:
         BUSY.release()
+
+
+def infer(c,text):
+    target=connect(c['endpoint'])
+    verify(target,c['model'])
+    if c!=config():
+        raise ValueError('AI settings changed.')
+    result=call(target,'chat',dict(model=c['model'],stream=False,think=False,format=SCHEMA,
+                options=dict(temperature=0.1,num_predict=900),
+                messages=[dict(role='system',content=SYSTEM+"\nStyle preferences only: "+c.get("instructions","")),dict(role='user',content=text)]))
+    try:
+        response=json.loads(result['message']['content'])
+        if (not isinstance(response,dict) or set(response)!=set(FIELDS) or any(
+            not isinstance(v,str) or len(v)>3000 for v in response.values()) or
+            not response['summary'].strip() or not response['next_step'].strip() or
+            response['category'] not in KINDS or response['confidence'] not in LEVELS):
+            raise ValueError()
+    except (TypeError,KeyError,ValueError):
+        raise ValueError('Model returned an incomplete suggestion. Try another local model.') from None
+    if response['category']=='suspicious':
+        response['reply']=''
+    return response
+
+
+def results():
+    try:
+        return json.loads((b.CONTROL/'analysis.json').read_text())
+    except FileNotFoundError:
+        return {}
+
+
+def current(all_results,ref,r):
+    item=all_results.get(ref)
+    if item and item['source']==source(r):
+        return item
+
+
+def save_result(ref,r,c,answer,origin,previous):
+    # Caller holds guard. Only the newest interpretation for a request is retained.
+    items=results()
+    prior=current(items,ref,r) or {}
+    if prior.get('id')!=previous:
+        raise ValueError('Analysis changed. Reopen this conversation.')
+    auto=(origin=='inbox' and c.get('mode')=='automatic' and
+          answer.get('category') in ('acknowledgement','processing') and
+          answer.get('confidence')=='high' and not answer.get('reply','').strip())
+    item=dict(answer,id=secrets.token_hex(16),source=source(r),model=c['model'],
+              date=b.now().isoformat(timespec='seconds'),origin=origin,generation=c.get('generation'),
+              status='failed' if not answer else 'automatic' if auto else 'suggested')
+    items[ref]=item
+    b.write(b.CONTROL/'analysis.json',items)
+    return item
+
+
+def decide(s,d):
+    ref=d['ref']
+    with guard():
+        items=results()
+        item=current(items,ref,s['requests'][ref])
+        if not item or item['id']!=d.get('id') or item['status']=='failed':
+            raise ValueError('Reopen this conversation to check its latest analysis.')
+        item['status']='accepted' if d['op']=='aiAccept' else 'dismissed'
+        item['id']=secrets.token_hex(16)
+        b.write(b.CONTROL/'analysis.json',items)
+    return dict(message='Inbox label updated. Campaign unchanged.')
+
+
+def mark(entry):
+    try:
+        generation=config().get('generation')
+        if generation and b.master():
+            entry['ai_generation']=generation
+    except (OSError,ValueError,AttributeError):
+        pass  # A bad optional setting must never interrupt mail capture.
+
+
+def tick():
+    c=config()
+    if not b.master() or not c.get('generation') or c.get('mode') not in ('assisted','automatic'):
+        return False
+    s=b.storage.load()
+    items=results()
+    for ref,r in s['requests'].items():
+        messages=r.get('desk_in')
+        if not messages or messages[-1].get('ai_generation')!=c['generation'] or current(items,ref,r):
+            continue
+        text=preview(s,r)
+        if not text or text=='No text part':
+            continue
+        if not b.master() or config()!=c:
+            return False
+        try:
+            answer=infer(c,text)
+        except Exception:
+            answer={}
+        with guard():
+            latest=b.storage.load()
+            row=latest['requests'].get(ref)
+            if (b.master() and config()==c and row and source(row)==source(r)
+                    and preview(latest,row)==text and not current(results(),ref,row)):
+                save_result(ref,row,c,answer,'inbox',None)
+        return True
+    return False
+
+
+def loop():
+    while True:
+        try:
+            time.sleep(1 if tick() else 15)
+        except (Exception,SystemExit) as exc:
+            print('Inbox analysis unavailable',type(exc).__name__,flush=True)
+            time.sleep(60)
