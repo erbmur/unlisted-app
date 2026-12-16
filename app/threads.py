@@ -39,3 +39,27 @@ def update(request, queue, action):
             item['read_local'] = op == 'read'
         return 'Marked '+op+' in Unlisted'
     raise ValueError('Unknown conversation action')
+
+
+def external_step(request, queue, action):
+    """Private action record only. Do not append to the tracker log used for review holds."""
+    import re
+    if action.get('revision') != revision(request,queue):
+        raise ValueError('This conversation changed. Reopen it first.')
+    kind=action.get('kind')
+    if kind not in ('verified','submitted'):
+        raise ValueError('Choose an email verification or a form submission.')
+    steps=request.get('desk_steps',{})
+    if action['op']=='undoStep':
+        if kind not in steps:
+            raise ValueError('Step is no longer recorded.')
+        del steps[kind]
+        return
+    if not request.get('sent_at') or request['state'] not in ('sent','acknowledged'):
+        raise ValueError('Only waiting requests can record external steps.')
+    if kind in steps:
+        raise ValueError('This step is already recorded.')
+    ticket=action.get('ticket','')
+    if not isinstance(ticket,str) or not re.fullmatch(r'[a-zA-Z0-9_-]{0,64}',ticket.strip()):
+        raise ValueError('Enter only the broker request ID, up to 64 letters, numbers, hyphens or underscores.')
+    request.setdefault('desk_steps',{})[kind]=dict(date=b.now().isoformat(timespec='seconds'),ticket=ticket.strip())
