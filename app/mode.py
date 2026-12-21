@@ -30,7 +30,7 @@ def reasons(s, r):
     ref = r['ref']
     reasons = set(r.get('manual_flags', []))
     if r['state'] in ('done','no_record'):
-        return []
+        return ['new_reply_after_completion'] if r.get('late_reply') else []
     if r['state'] not in ('draft','sent','acknowledged'):
         reasons.add(r['state'])
     if r['state']=='draft' and r.get('sent_at'):

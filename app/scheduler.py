@@ -36,6 +36,19 @@ def listen():
             print('IMAP reconnect in 60 seconds', type(err).__name__,flush=True)
             time.sleep(60)
 
+def clean_loop():
+    import housekeeping, subprocess, sys
+    while True:
+        jobs.house_wake.wait()
+        jobs.house_wake.clear()
+        try:
+            if housekeeping.config()['enabled'] and housekeeping.allowed():
+                # Upstream state locks are process-reentrant, not thread-local.
+                subprocess.run([sys.executable,'housekeeping.py'],check=True,timeout=300,env={**os.environ,'HOUSE_ACCOUNT':ACCOUNT})
+        except (Exception,SystemExit) as exc:
+            print('Housekeeping deferred',type(exc).__name__,flush=True)
+
+
 def slot(t):
     m=t.hour*60+t.minute
     return (t.date().isoformat(),m) if m-b.start() in (0,15,30) else None
@@ -53,6 +66,7 @@ def main():
     threading.Thread(target=local_ai.loop,daemon=True).start()
     logging.getLogger("httpx").setLevel(logging.WARNING)
     threading.Thread(target=alerts.loop,daemon=True).start()
+    threading.Thread(target=clean_loop,daemon=True).start()
     threading.Thread(target=listen,daemon=True).start()
     previous=None
     reconcile=0

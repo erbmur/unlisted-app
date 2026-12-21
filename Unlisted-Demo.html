@@ -36,7 +36,7 @@ dialog{margin:auto;border:1px solid var(--rule);background:var(--light);color:va
 </g></symbol></svg>
 <div id="login" hidden><form id="access" class="card"><div class="brand"><svg><use href="#shield"/></svg>Unlisted</div><h1>Sign in</h1><p>Take back your digital footprint.</p><label>Username<input name="user" autocomplete="username" value="admin" required></label><label>Password<input type="password" name="password" autocomplete="current-password" required></label><button class="primary">Sign in →</button></form></div>
 <div id="shell" hidden>
-<aside><div class="brand"><svg><use href="#shield"/></svg>Unlisted</div><nav id="nav"></nav><div id="asidefoot"><small>Unlisted  /  v0.11.1</small><button id="logout">Sign out</button></div></aside>
+<aside><div class="brand"><svg><use href="#shield"/></svg>Unlisted</div><nav id="nav"></nav><div id="asidefoot"><small>Unlisted  /  v0.12.0</small><button id="logout">Sign out</button></div></aside>
 <main><header><div><small id="mode"></small><h1 id="title"></h1></div><div class="flex"><button id="theme" title="Change colour theme"></button><button id="refresh">↻ Refresh</button></div></header>
 <div id="banner"></div><div id="content"></div>
 <footer id="foot"></footer></main></div>
@@ -58,7 +58,7 @@ async function api(path,body){
 }
 async function guard(fn){if(busy)return;busy=true;try{await fn()}catch(e){if(id('modal').open)alert(e.message);else note(e.message)}finally{busy=false}}
 async function refresh(){data=await api('/api/dashboard');id('login').hidden=true;id('shell').hidden=false;render()}
-function go(name,f='All'){section=name;filter=f;page=0;query='';render()}
+function go(name,f='All'){if(name==='Inbox')inboxTab='Active';section=name;filter=f;page=0;query='';render()}
 const time=x=>String(Math.floor(x/60)).padStart(2,'0')+':'+String(x%60).padStart(2,'0');
 const stamp=x=>String(x||'').replace('T',' ').slice(0,19);
 function activity(){
@@ -96,7 +96,7 @@ function render(){
  let s=data.stats,j=s.last_job;
  id('mode').textContent=sample?'Interactive demo':data.preview?'Preview · Local copy':'Personal campaign';
  id('title').textContent=section==='Overview'?'Removal requests':section;
- id('nav').innerHTML=Object.entries(paths).map(([n,path])=>`<button data-c="nav" data-v="${n}" class="${section===n?'active':''}"><svg viewBox="0 0 24 24"><path d="${path}"/></svg>${n}${n==='Inbox'?'<i>'+data.items.filter(r=>r.thread.unread).length+'</i>':n==='Review'?'<i>'+s.manual_reviews+'</i>':''}</button>`).join('');
+ id('nav').innerHTML=Object.entries(paths).map(([n,path])=>`<button data-c="nav" data-v="${n}" class="${section===n?'active':''}"><svg viewBox="0 0 24 24"><path d="${path}"/></svg>${n}${n==='Inbox'?'<i>'+data.items.filter(r=>r.thread.unread&&inTab(r,'Active')).length+'</i>':n==='Review'?'<i>'+s.manual_reviews+'</i>':''}</button>`).join('');
  id('banner').innerHTML=`<span class="pill ${s.delivery_paused?'warm':''}">${s.delivery_paused?'Delivery blocked':s.automatic_mode?'Sending enabled':'Sending off'}</span> &nbsp; ${sample?'Fictional examples • No live data':data.preview?'Setup mode · Sending locked':j?esc('Last job '+stamp(j.started)+' • '+j.stage):'No worker activity recorded'}`;
  if(data.updates?.available)id("banner").innerHTML+=" "+btn("Update available · v"+data.updates.latest,"nav","Settings");
  id('foot').textContent=s.pending_emails+' outgoing emails queued · '+s.overdue+' overdue · Europe/London';
@@ -320,6 +320,7 @@ function letter(m,tag,extra=''){
 }
 let openedRevision='';
 function advice(r){
+ if(r.review.includes('new_reply_after_completion'))return ['Review','New reply after completion. Housekeeping is blocked until you check it. Closing the review keeps the previous outcome.'];
  const flags=r.review;
  if(flags.includes('uncertain_delivery'))return ['Delivery uncertain','Check the exact reference in Gmail Sent before retrying. Delivery is blocked.'];
  if(flags.includes('unconfirmed')||flags.includes('stranger'))return ['Verify sender','The match could not be confirmed. Compare the sender and reference in Gmail before acting.'];
@@ -330,13 +331,16 @@ function advice(r){
  if(flags.includes('redirected')||flags.includes('redirect'))return ['Check address','Verify the new contact independently. Redirected requests are held for review.'];
  return ['Review','Check the original message and request history. Closing a review does not confirm deletion.'];
 }
+let inboxTab='Active';
+const inTab=(r,t)=>r.thread.count&&(t==='All'||(t==='Action required'?r.review.length:t==='Completed'?(!r.review.length&&['done','no_record'].includes(r.state)):(r.review.length||!['done','no_record'].includes(r.state))));
 function mailbox(){
  const inbox=section==='Inbox';
  const choices=inbox?['All','Unread','Needs review','AI suggestions','AI labelled','AI failed']:['All','Check form','Verify sender','Delivery failed','Delivery uncertain','Review draft','Identity check','Check address','Review','Review cleared'];
  const label=inbox?'Matched conversations':'Manual reviews';
  const help=inbox?'Up to ten incoming messages per request. Read status is local to Unlisted. Dates show when messages were saved.':'Open a request to check the evidence and add a private note. Clearing a review does not close a request.';
  id('content').innerHTML='<div class="card table mail"><div class="spread"><div><h2>'+label+'</h2><p>'+help+'</p></div>'+
- (inbox&&!data.preview?btn('Sync inbox','sync'):'')+'</div><div class="spread"><input type="search" id="search" aria-label="Search conversations" placeholder="Broker, reference, sender or latest subject" value="'+esc(query)+'"><select id="filter" aria-label="Filter conversations">'+choices.map(x=>'<option '+(x===filter?'selected':'')+'>'+esc(x)+'</option>').join('')+'</select></div><div id="list"></div></div>';
+ (inbox&&!data.preview?btn('Sync inbox','sync'):'')+'</div>'+
+ (inbox?'<div class="flex actions">'+['Active','Action required','Completed','All'].map(t=>btn(t+' · '+data.items.filter(r=>inTab(r,t)).length,'bucket',t,t===inboxTab?'primary':'')).join('')+'</div>':'')+'<div class="spread"><input type="search" id="search" aria-label="Search conversations" placeholder="Broker, reference, sender or latest subject" value="'+esc(query)+'"><select id="filter" aria-label="Filter conversations">'+choices.map(x=>'<option '+(x===filter?'selected':'')+'>'+esc(x)+'</option>').join('')+'</select></div><div id="list"></div></div>';
  id('search').oninput=e=>{query=e.target.value;page=0;mailRows()};
  id('filter').onchange=e=>{filter=e.target.value;page=0;mailRows()};
  mailRows()
@@ -346,6 +350,7 @@ function mailRows(){
  const rows=data.items.filter(r=>{
   const t=r.thread;
   if(![r.broker,r.ref,t.sender,t.subject].join(' ').toLowerCase().includes(query.toLowerCase().trim()))return false;
+  if(inbox&&!inTab(r,inboxTab))return false;
   if(inbox&&filter.startsWith('AI '))return t.count&&({'AI suggestions':['suggested'],'AI labelled':['automatic','accepted'],'AI failed':['failed']}[filter]||[]).includes(r.aiLabel?.status);
   if(inbox)return t.count&&(filter==='All'||(filter==='Unread'?t.unread:r.review.length));
   return filter==='Review cleared'?r.resolved:r.review.length&&(filter==='All'||filter===advice(r)[0])
@@ -434,6 +439,7 @@ async function openRow(ref){
 }
 const prompts={reject:'Set this reply aside without sending it?',run:'Send these emails through Gmail now?',prepare:'Create real drafts for review? Sending stays paused.',form:'Record a form you already submitted? This updates the tracking deadline. No form is submitted here.',resolve:'Close this review? This does not confirm deletion or release a sending hold.',approve:'Queue this exact reply for the next enabled dispatch?',rotate:'Replace the key? Existing MCP and report clients will stop working.',enable:'Permit real Gmail submissions at the scheduled time?',restore:'Replace local records with this snapshot? Your current records will be backed up.',refresh:'Refresh from public registries? This can change contact addresses.',profile:'Save these details and regenerate pending letters?',exclude:'Change this broker’s inclusion in future automatic sends?'};
 async function change(op,vals={}){
+ if(op==='housekeeping'&&vals.enabled&&!confirm('Allow automatic archiving after the grace period?'+(vals.trash?' Older archived messages will also move to Gmail Bin and can be permanently deleted by Gmail.':'')))return;
  if(op==='processing'&&vals.recover&&!confirm('Restore reminder eligibility for the listed acknowledgements? This does not enable sending.'))return;
  if(op==='aiSave'&&vals.mode!=='manual'&&!confirm('Allow the worker to send redacted excerpts of new matched replies to '+vals.endpoint+' without preview? Personal details may remain.'))return;
  if(prompts[op]&&!confirm(prompts[op]))return;
@@ -519,6 +525,7 @@ document.addEventListener('click',e=>{
   const d=dayAt(calMonth+'-01');d.setUTCMonth(d.getUTCMonth()+Number(v));
   calMonth=v==='0'?data.analytics.today.slice(0,7):isoDay(d).slice(0,7);calDate='';return render()
  }
+ if(c==='bucket'){inboxTab=v;filter='All';page=0;query='';return mailbox()}
  if(c==='nav')return go(v);
  if(c==='metric')return v==='Settings'?go(v):go('Requests',v);
  if(c==='page'){page+=Number(v);return section==='Inbox'||section==='Review'?mailRows():list()}
@@ -559,6 +566,26 @@ function processingPanel(){
  <button ${data.preview?'disabled':''}>Save reply processing</button></form>
  <div class="card"><h2>Automation activity</h2>${(data.actions||[]).slice(0,30).map(item=>`<div class="event"><time>${esc(stamp(item.date))}</time>${esc(item.action)} ${btn(data.items.find(x=>x.ref===item.ref)?.broker||item.ref,'open',item.ref,'link')}</div>`).join('')||'<p>No reply decisions recorded yet.</p>'}</div>`
 }
+function housePanel(){
+ const h=data.housekeeping||{done:true,no_record:true,hours:24,days:90,candidates:[]};
+ const option=(k,label)=>'<label class="flex"><input type="checkbox" style="width:auto" name="'+k+'" '+(h[k]?'checked':'')+'> '+label+'</label>';
+ const rows=h.candidates.map(x=>{
+   const r=data.items.find(r=>r.ref===x.ref);
+   const due=new Date(x.due*1000);
+   const when=!h.enabled?'Paused':due<=new Date()?'Next sync':due.toLocaleString('en-GB',{timeZone:'Europe/London'});
+   return '<div class="event spread"><span>'+esc(r?.broker)+' · '+esc(x.ref)+'</span><b>'+esc(x.action)+' · '+esc(when)+'</b></div>'
+ });
+ return '<form class="card" data-op="housekeeping"><div class="spread"><h2>Mailbox housekeeping</h2><span class="pill">'+(h.enabled?'Enabled':'Off')+'</span></div>'+
+ '<p>After inbox sync, save a verified original in data/originals and archive matching incoming messages. Works with sending off. Stop automation or turn off the inbox listener to suspend.</p>'+
+ option('enabled','Enable automatic housekeeping')+'<div class="pair">'+option('done','Archive deletion reported')+option('no_record','Archive no record')+'</div>'+
+ field('hours','Grace period in hours · restarts when settings are saved',h.hours,'number','required min="1" max="720"')+
+ option('trash','Move archived messages to Gmail Bin after retention')+
+ field('days','Days after archiving before moving to Bin',h.days,'number','required min="1" max="3650"')+
+ '<p>Gmail can permanently delete mail in the Bin. Local copies include attachments and remain until removed separately.</p>'+
+ '<details><summary>Preview saved rules · '+rows.length+' candidate messages</summary><p>London time. Gmail checks can skip starred, missing or ambiguous matches. Only messages archived by Unlisted qualify for the Bin.</p>'+rows.join('')+'</details>'+
+ '<p>'+esc(h.status||'No checks yet')+'</p><button '+(data.preview?'disabled':'')+'>Save housekeeping</button></form>'
+}
+
 function automation(){
  const a=data.automation,c=data.config,s=data.stats;
  return '<div class="pair"><div class="card"><h2>Automation</h2><p>Background services · Europe/London</p><div id="signals">'+monitor(a)+'</div>'+
@@ -570,7 +597,7 @@ function automation(){
  '<div class="flex">'+btn('Dry run','dry')+(data.preview?'':btn('Sync inbox','sync')+(s.automatic_mode?btn('Run now','reviewRun','','primary'):''))+'</div></div>'+
  '<form class="card" data-op="schedule"><h2>Daily schedule</h2><p id="countdown"></p>'+field('limit','Daily attempt limit',c.limit,'number','min="1" max="20" required')+field('time','Prepare at · London time',time(c.start),'time','max="23:00" required')+
  '<p>Dispatch '+time(c.start+15)+' · Fallback '+time(c.start+30)+'<br>One dispatch per London day, including Run now.</p><button>Save schedule</button></form></div>'+
- processingPanel()+
+ processingPanel()+housePanel()+
  '<div class="card"><div class="spread"><h2>Execution history</h2>'+btn('Reload','reload')+'</div>'+ (data.jobs.map(j=>'<details><summary>'+esc(stamp(j.started)+' · '+j.source+' · '+j.stage+' · '+(j.error||j.paused||((j.processed||0)+' processed, '+(j.accepted||0)+' sent')))+'</summary><pre>'+esc(JSON.stringify(j,null,2))+'</pre></details>').join('')||'<p>No jobs recorded yet.</p>')+'</div>'
 }
 function countdown(){

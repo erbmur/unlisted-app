@@ -8,7 +8,10 @@ go('Review');assert.equal((nodes.list.innerHTML.match(/data-c="open"/g)||[]).len
 await openRow(data.items[0].ref);assert(nodes.detail.innerHTML.includes('contact@example.org'))
 assert(nodes.detail.innerHTML.includes('Check whether their preferences'));
 filter='Verify sender';mailRows();assert(nodes.list.innerHTML.includes('Blue Finch'));assert(!nodes.list.innerHTML.includes('Orchid Index'));
-go('Inbox');assert.equal((nodes.list.innerHTML.match(/data-c="open"/g)||[]).length,5);
+go('Inbox');assert.equal((nodes.list.innerHTML.match(/data-c="open"/g)||[]).length,2);
+assert(nodes.content.innerHTML.includes('Completed · 3'));
+inboxTab='Completed';mailRows();assert.equal((nodes.list.innerHTML.match(/data-c="open"/g)||[]).length,3);
+inboxTab='All';mailRows();assert.equal((nodes.list.innerHTML.match(/data-c="open"/g)||[]).length,5);
 data.items[3].resolved=true;data.items[3].held=true;mailRows();assert(nodes.list.innerHTML.includes('Acknowledged · Waiting'));assert(nodes.list.innerHTML.includes('Reminder held'));assert(!nodes.list.innerHTML.includes('>Closed<'));
 filter='Unread';mailRows();assert.equal((nodes.list.innerHTML.match(/data-c="open"/g)||[]).length,2);
 query='contact@example.org';mailRows();assert.equal((nodes.list.innerHTML.match(/data-c="open"/g)||[]).length,1);

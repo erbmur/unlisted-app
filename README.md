@@ -11,7 +11,7 @@ Track personal data removal requests from one private dashboard. Preview the let
   <img alt="Dashboard showing eight fictional removal requests, two reviews and the remaining daily allowance" src="docs/light.png">
 </picture>
 
-Try it offline by downloading [Unlisted-Demo.html](https://github.com/erbmur/unlisted-app/releases/download/v0.11.1/Unlisted-Demo.html) and opening it in a browser. The demo uses fictional records and disables changes.
+Try it offline by downloading [Unlisted-Demo.html](https://github.com/erbmur/unlisted-app/releases/download/v0.12.0/Unlisted-Demo.html) and opening it in a browser. The demo uses fictional records and disables changes.
 
 ## What it does
 
@@ -107,7 +107,7 @@ Use an x86-64 Linux host with rootful Docker, Compose v2, Bash, curl and OpenSSL
 
 ```bash
 mkdir unlisted-service && cd unlisted-service
-release=https://github.com/erbmur/unlisted-app/releases/download/v0.11.1
+release=https://github.com/erbmur/unlisted-app/releases/download/v0.12.0
 curl -fsSLO "$release/compose.registry.yaml"
 curl -fsSLO "$release/install.sh"
 less install.sh
@@ -131,7 +131,7 @@ Back up your deployment first, pause sending and let current jobs finish. Keep t
 
 If switching from a v0.3.0 source build, download the new compose.registry.yaml asset into your existing deployment folder. Use `docker compose -f compose.registry.yaml --profile mail` in place of `docker compose --profile mail` below. Keep using that file for future operations. Check your port binding and any local customisations first.
 
-Set UNLISTED_VERSION in the deployment .env to the desired compatible tag, for example 0.11.1. Run as your Docker administrator.
+Set UNLISTED_VERSION in the deployment .env to the desired compatible tag, for example 0.12.0. Run as your Docker administrator.
 
 ```bash
 docker compose --profile mail pull
@@ -150,3 +150,15 @@ This is a single-admin tool. It stores readable correspondence and Gmail credent
 Unlisted is an independent project built on [gary23w/f-ck_data_brokers](https://github.com/gary23w/f-ck_data_brokers/tree/68d0d3afb1e8aed4a98a1af8d9a4e92a3d47ed11). The upstream project provides the registry, letter templates, tracking and mail processing. Unlisted adds the dashboard, access controls, scheduler, review workflow, Docker packaging and read-only MCP tools.
 
 [Unlisted MIT licence](LICENSE) · [Upstream MIT licence](docs/UPSTREAM-LICENSE) · [Upstream policy](https://github.com/gary23w/f-ck_data_brokers/blob/68d0d3afb1e8aed4a98a1af8d9a4e92a3d47ed11/policy.md)
+
+## Mailbox housekeeping
+
+Inbox opens on Active, including the Action required subset. Completed and All remain searchable. Later matched replies on completed requests raise a review hold. Closing that review retains the outcome and restarts the grace period. A new subject with no matching reference may still need checking in Gmail.
+
+In Automation, expand the candidate preview before opting in. Each save restarts the grace period (default 24 hours). After successful syncs, including manual syncs, the worker checks up to eight eligible messages at a time. Sending can stay off. Stop automation or turn off the listener to suspend housekeeping. Restore disables housekeeping.
+
+Only incoming messages for deletion reported or no record qualify. Unlisted checks the saved message hash or, for older mail, the processed Message-ID list, unique request reference in the subject, sender, subject and complete text. It skips unresolved reviews, uncertain delivery, pending mail, starred mail and ambiguous matches. Gmail All Mail must be visible to IMAP. The preview is a local estimate, not a Gmail search.
+
+Before archiving, the worker writes and checks a full original including attachments under data/originals, named by SHA-256. Treat these files as private, potentially untrusted mail. Include this directory in encrypted backups. JSON snapshots alone do not contain originals. Copies remain until removed separately. The dashboard retains up to ten saved messages per request and only those saved entries qualify.
+
+Optional Bin retention defaults to off. When enabled, only individual messages archived by this installation can move to Gmail Bin after the configured days (default 90). Gmail may permanently expire them. Unlisted never empties the Bin. Restoring a campaign cannot reverse Gmail changes. Check Activity for results.

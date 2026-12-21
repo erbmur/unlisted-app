@@ -335,13 +335,13 @@ with tempfile.TemporaryDirectory() as temp, patch.dict(os.environ,FDB_HOME=temp,
     with patch.object(updates.httpx,'get') as get:
         updates.daily()
         get.assert_not_called()
-        get.return_value.json.return_value=dict(tag_name='v0.12.0')
+        get.return_value.json.return_value=dict(tag_name='v0.13.0')
         api.action(dict(op='watchRelease',ref='on'))
         updates.daily()
         updates.daily()
         get.assert_called_once()
         assert get.call_args.args==(updates.SOURCE,) and updates.status()['available']
-        get.return_value.json.return_value=dict(tag_name='v0.11.1')
+        get.return_value.json.return_value=dict(tag_name='v0.12.0')
         op('checkRelease')
         assert not updates.status()['available']
         get.side_effect=updates.httpx.ConnectError('offline')
@@ -665,3 +665,75 @@ with tempfile.TemporaryDirectory() as temp, patch.dict(os.environ,FDB_HOME=temp,
         else: raise AssertionError('Recorded on inactive request')
     smtp.assert_not_called()
     print('PASS external verification and form records, privacy, stale submissions, undo and unchanged reminders')
+
+# Use only synthetic Gmail responses. No network, messages or live campaign files.
+import housekeeping as hk
+from unittest.mock import MagicMock
+with tempfile.TemporaryDirectory() as temp, patch.dict(os.environ,FDB_HOME=temp):
+    api.PRIVATE=b.ROOT=b.CONTROL=Path(temp)
+    (b.CONTROL/'cutover').touch()
+    s=storage.load()
+    person.set_profile(s,'Test Example','test@gmail.com','','','United Kingdom','uk','test@example.org',True)
+    s['brokers']['test']=dict(name='Example',email='help@example.org',website='')
+    row=tracker.prepare(s,1)[0]
+    ref=row['ref']
+    tracker.mark_sent(s,[ref])
+    row['state']='done'
+    raw=f'From: help@example.org\r\nSubject: Re: {ref}\r\nMessage-ID: <x@example.org>\r\n\r\nDeleted'.encode()
+    msg=dict(subject='Re: '+ref,sender='help@example.org',body='Deleted',date='2026-12-01',kind='done')
+    row['desk_in']=[msg]
+    s['read']=['<x@example.org>']
+    storage.save(s)
+    assert hk.matches(s,ref,msg,raw) and not hk.matches(s,ref,msg,raw+b'!')
+    assert not hk.matches(s,ref,dict(msg,truncated=True),raw)
+    assert hk.matches(s,ref,dict(msg,raw_hash=hk.sha(raw)),raw)
+    client=MagicMock()
+    box=client.return_value.__enter__.return_value
+    box.list_folders.return_value=[((br'\All',),b'/','All'),((br'\Trash',),b'/','Bin')]
+    box.search.return_value=[51]
+    metadata={b'X-GM-MSGID':42,b'FLAGS':(),b'X-GM-LABELS':(br'\Inbox',),b'RFC822.SIZE':len(raw)}
+    def fetch(ids,fields):
+        if fields==['BODY.PEEK[]']: return {51:{b'BODY[]':raw}}
+        if fields==['X-GM-LABELS']: return {51:{b'X-GM-LABELS':()}}
+        return {51:metadata}
+    box.fetch.side_effect=fetch
+    box._imap.uid.return_value=('OK',[])
+    def clean():
+        return hk.run('test@gmail.com','fake',client)
+    clean()
+    client.assert_not_called()
+    api.action(dict(op='housekeeping',enabled='on',done='on',no_record='on'))
+    assert not clean()
+    client.assert_not_called()
+    c=hk.config()
+    for state in ('acknowledged','sent','form','refused','bounced'):
+        assert not hk.eligible(s,dict(row,state=state),c)
+    assert hk.eligible(s,dict(row,state='no_record'),c)
+    assert not hk.eligible(s,dict(row,late_reply=True),c)
+    assert not hk.eligible(dict(s,gmail_uncertain={'ref':ref}),row,c)
+    assert len(hk.panel(s)['candidates'])==1
+    with patch.object(hk.time,'time',return_value=c['since']+86401):
+        metadata[b'FLAGS']=(br'\Flagged',)
+        assert '0 changed' in clean()
+        metadata[b'FLAGS']=()
+        with patch.object(hk,'preserve',side_effect=OSError):
+            try: clean()
+            except OSError: pass
+            else: raise AssertionError('Disk failure ignored')
+        box._imap.uid.assert_not_called()
+        assert '1 changed' in clean()
+        assert (b.ROOT/'originals'/(hk.sha(raw)+'.eml')).read_bytes()==raw
+        assert not clean()
+        box._imap.uid.assert_called_once_with('STORE','51','-X-GM-LABELS.SILENT',r'(\Inbox)')
+        hk.configure(dict(enabled='on',done='on',trash='on'))
+        assert not clean()
+    with patch.object(hk.time,'time',return_value=c['since']+93*86400):
+        assert '0 changed' in clean()
+        metadata[b'X-GM-LABELS']=()
+        (b.CONTROL/'master-paused').touch()
+        assert not clean()
+        (b.CONTROL/'master-paused').unlink()
+        assert '1 changed' in clean()
+        assert not clean()
+        box.move.assert_called_once_with([51],'Bin')
+    print('PASS housekeeping off, grace, holds, exact copies, failed disk, archive once, retention and Bin')

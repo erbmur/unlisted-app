@@ -107,6 +107,7 @@ def apply(s, r, kind, reason):
     if kind in FINAL:
         records.clear_mail(s,lambda item:item['ref']==r['ref'],sent=False)
         r['state']=kind
+        r['settled_at']=int(b.time.time())
     elif kind in ('received','waiting'):
         if r['state'] not in WAITING:
             raise ValueError('Only open waiting requests can change receipt status.')

@@ -22,6 +22,7 @@ server = FastMCP("Unlisted", stateless_http=True, json_response=True,
 
 import mode as b, automation, threads
 import alerts
+import housekeeping
 import insights, updates, outcomes, processing
 import local_ai
 snapshot=b.summary
@@ -122,7 +123,7 @@ def dashboard(s):
     skip=set(s.get('skip',[]))
     directory=sorted([dict(key=k,name=v['name'],email=bool(v.get('email')),excluded=k in skip) for k,v in s['brokers'].items()],key=lambda x:x['name'].lower())
     recover=processing.recovery(s)
-    return dict(processing=processing.level(s),recover=recover,recoverKey=b.digest(recover),actions=s.get('desk_actions',[]),
+    return dict(housekeeping=housekeeping.panel(s),processing=processing.level(s),recover=recover,recoverKey=b.digest(recover),actions=s.get('desk_actions',[]),
                 ai=local_ai.config(),analytics=insights.campaign(s,rows),updates=updates.status(),notifications=alerts.public(),automation=automation.health(),stats=b.summary(s),items=rows,brokers=directory,profile=profile,config=b.config(),
                 places={k:v[0] for k,v in person.laws.PLACES.items()},preview=locked(),backups=backups(),
                 gmail=(PRIVATE/'gmail-key').is_file(),connection=readfile(b.CONTROL/'checked.json'),
@@ -151,6 +152,13 @@ def action(d):
     with lock,storage.one_at_a_time():
         s=storage.load()
         if op=='dashboard': return dashboard(s)
+        if op=='housekeeping':
+            ensure(not locked(),'Housekeeping is locked in preview.')
+            c=housekeeping.configure(d)
+            status='enabled' if c['enabled'] else 'disabled'
+            b.note(s,'Gmail housekeeping '+status)
+            storage.save(s)
+            return dict(message='Housekeeping '+status+'. Sending settings unchanged.')
         if op=='processing':
             ensure(not locked(),'Preview is locked')
             processing.settings(s,d)
@@ -211,6 +219,7 @@ def action(d):
                 counts[k]=max(v,counts.get(k,0))
             ensure(not s.get('gmail_uncertain'),'Reconcile uncertain delivery first')
             b.note(restored,'Restored '+d['name'])
+            housekeeping.configure({})
             storage.save(restored)
             return dict(message='Snapshot restored. Previous version saved.')
         if op=='rotate':
@@ -321,7 +330,10 @@ def action(d):
                 ensure(r['state']=='form','No open form')
                 tracker.mark_sent(s,[ref])
                 label='Form recorded as submitted'
-            elif op=='resolve': label='Review closed'
+            elif op=='resolve':
+                if r.get('late_reply'):
+                    r['settled_at']=int(time.time())
+                label='Review closed'
             elif op=='reopen': label='Review reopened'
             elif op=='approve':
                 ensure(not locked(),'Approval is locked in preview')
