@@ -258,7 +258,7 @@ with tempfile.TemporaryDirectory() as temp, patch.dict(os.environ,FDB_HOME=temp,
         try: op('notifications',url=url,provider='webhook',**opts)
         except ValueError: pass
         else: raise AssertionError('unsafe URL')
-    with patch.object(alerts.httpx,'stream') as stream:
+    with patch.object(b,'now',return_value=datetime(2026,12,16,9,30)), patch.object(alerts.httpx,'stream') as stream:
         stream.return_value.__enter__.return_value.status_code=204
         for service in ('gotify','ntfy','webhook'):
             url='http://notify:8080/private-path'
