@@ -2,6 +2,8 @@ import traceback, sys, time, json, os
 from pathlib import Path
 import httpx
 import mode as b
+import housekeeping, threading
+house_wake=threading.Event()
 import local_ai, outcomes, processing
 from fuck_data_brokers import inbound,tracker,storage
 from mailbase import validate, deliver, day
@@ -29,6 +31,8 @@ def run(s,key,minute,live,manual=None):
     upstream=inbound.replies.read_reply
     def gated(state,ref,text):
         row=state['requests'][ref]
+        if row['state'] in housekeeping.FINAL:
+            return dict(ref=ref,broker=state['brokers'][row['broker']]['name'],kind='unclear',answer=None,meaning='Review later reply')
         words=inbound.replies.without_our_words(text,inbound.replies.our_letters(state,row))
         kind=inbound.replies.classify(words,state.get('learned',()))
         if kind=='bounced':
@@ -39,15 +43,19 @@ def run(s,key,minute,live,manual=None):
                         meaning='Check the reply',candidate=kind)
         return upstream(state,ref,text)
     def capture(*args,**kwargs):
+        closed={k:r['state'] for k,r in s['requests'].items() if r['state'] in housekeeping.FINAL}
         result=original(*args,**kwargs)
         if result and result.get('ref') in s['requests']:
             r=s['requests'][result['ref']]
+            if result['ref'] in closed:
+                r['late_reply']=True
+                r.pop('desk_resolved',None)
             r.pop('desk_approval',None)
             try:
                 msg=email.message_from_bytes(args[7],policy=email.policy.default)
                 part=msg.get_body(('plain','html'))
                 body=str(part.get_content()) if part else 'No text part'
-                entry=dict(subject=str(msg.get('subject',''))[:300],sender=str(msg.get('from',''))[:300],body=body[:16000],truncated=len(body)>16000,
+                entry=dict(raw_hash=housekeeping.sha(args[7]),mid=str(msg.get('Message-ID','')).strip()[:250],subject=str(msg.get('subject',''))[:300],sender=str(msg.get('from',''))[:300],body=body[:16000],truncated=len(body)>16000,
                            date=b.now().date().isoformat(),recorded_at=b.now().isoformat(timespec='seconds'),
                            kind=result.get('kind','unknown'),read_local=False)
                 r['desk_in']=(r.get('desk_in',[])+[entry])[-10:]
@@ -125,6 +133,7 @@ def work(source,manual=None):
             s=storage.load()
             result=run(s,Path('/run/gmail-key').read_text().strip(),now.hour*60+now.minute,source=='tick' and b.enabled(),manual)
         meta.update(result,stage='complete')
+        house_wake.set()
     except (Exception,SystemExit) as exc:
         meta.update(stage='failed',error=type(exc).__name__,errno=getattr(exc,'errno',None),
                     location=[f.name+':'+str(f.lineno) for f in traceback.extract_tb(exc.__traceback__)[-5:]])

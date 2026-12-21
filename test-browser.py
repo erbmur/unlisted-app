@@ -12,6 +12,10 @@ window.addEventListener('load', async () => {
     await new Promise(done => setTimeout(done, 25));
   };
   await click('button[data-v="Inbox"]');
+  if (document.querySelectorAll('.thread').length !== 2) throw Error('Active');
+  await click('button[data-c=bucket][data-v=Completed]');
+  if (document.querySelectorAll('.thread').length !== 3) throw Error('Completed');
+  await click('button[data-c=bucket][data-v=All]');
   if (document.querySelectorAll('.thread').length !== 5) throw Error('Missing threads');
   await click('.thread');
   if (!document.querySelector('dialog[open] .incoming[open]')) throw Error('Thread closed');
