@@ -1,5 +1,5 @@
 """Single-admin web application and read-only MCP endpoint."""
-import os, contacts
+import os, contacts, editor
 import secrets
 import threading
 from datetime import datetime
@@ -136,6 +136,7 @@ def ensure(ok,why):
 def action(d):
     op=d.get('op')
     if op in ("aiModels","aiSave","aiOff"): return local_ai.configure(d)
+    if op=="editRewrite": return editor.rewrite(d,lock)
     if op=="aiAnalyse": return local_ai.analyse(d,lock)
     if op in ('pause','stop'):
         if op=='stop': (b.CONTROL/'master-paused').touch()
@@ -151,6 +152,16 @@ def action(d):
         return dict(message="Update preference saved")
     with lock,storage.one_at_a_time():
         s=storage.load()
+        if op in ("editRead","editSave","editRevoke","editPreview"):
+            ensure(not locked(),"Reply editing is locked in preview.")
+            with local_ai.guard():
+                if op=="editRead": return editor.read(s,d)
+                if op=="editPreview":
+                    v=editor.checked(s,d)
+                    return dict(excerpt=v['history']+'\n\nDraft to rewrite:\n'+local_ai.redact(s,d['body']))
+                result=editor.update(s,d)
+                storage.save(s)
+                return result
         if op=='dashboard': return dashboard(s)
         if op in ('replySettings','replyApprove','replyCancel'):
             ensure(not locked(),'Reply permissions are locked during setup.')
@@ -327,7 +338,7 @@ def action(d):
                 return dict(message=message)
             if op=='detail':
                 info=outcomes.inspect(s,r)
-                return dict(contact=contacts.view(broker),suggestedContact=contacts.suggestion(s,r,local_ai.current(local_ai.results(),ref,r)),steps=r.get('desk_steps',{}),ticket=r.get('their_ref'),held=bool(b.reasons(s,r)),senderCheck=info,check=b.digest(info),analysis=local_ai.current(local_ai.results(),ref,r),excerpt=local_ai.preview(s,r) if local_ai.config() else '',suggestion=r.get('desk_suggestion'),stale=r.get('desk_suggestion',{}).get('source')!=local_ai.source(r),revision=threads.revision(r,queue),notes=r.get('desk_notes',[]),
+                return dict(versions=r.get("reply_versions",[]),contact=contacts.view(broker),suggestedContact=contacts.suggestion(s,r,local_ai.current(local_ai.results(),ref,r)),steps=r.get('desk_steps',{}),ticket=r.get('their_ref'),held=bool(b.reasons(s,r)),senderCheck=info,check=b.digest(info),analysis=local_ai.current(local_ai.results(),ref,r),excerpt=local_ai.preview(s,r) if local_ai.config() else '',suggestion=r.get('desk_suggestion'),stale=r.get('desk_suggestion',{}).get('source')!=local_ai.source(r),revision=threads.revision(r,queue),notes=r.get('desk_notes',[]),
                             review=b.review(s,r),state=r['state'],history=r.get('log',[]),
                             resolved=bool(b.reasons(s,r) and not b.review(s,r)),subject=r.get('subject'),body=r.get('body'),sent=r.get('desk_out',[]),
                             incoming=r.get('desk_in',[]),url=addresses.form_url(broker),to=broker.get('email'),

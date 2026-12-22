@@ -335,13 +335,13 @@ with tempfile.TemporaryDirectory() as temp, patch.dict(os.environ,FDB_HOME=temp,
     with patch.object(updates.httpx,'get') as get:
         updates.daily()
         get.assert_not_called()
-        get.return_value.json.return_value=dict(tag_name='v0.15.0')
+        get.return_value.json.return_value=dict(tag_name='v0.16.0')
         api.action(dict(op='watchRelease',ref='on'))
         updates.daily()
         updates.daily()
         get.assert_called_once()
         assert get.call_args.args==(updates.SOURCE,) and updates.status()['available']
-        get.return_value.json.return_value=dict(tag_name='v0.14.0')
+        get.return_value.json.return_value=dict(tag_name='v0.15.0')
         op('checkRelease')
         assert not updates.status()['available']
         get.side_effect=updates.httpx.ConnectError('offline')
@@ -517,7 +517,68 @@ with tempfile.TemporaryDirectory() as temp, patch.dict(os.environ,FDB_HOME=temp,
             result=jobs.run(state,'dummy',540,False)
             assert not result['accepted']
         return storage.load()
+    original_state=copy.deepcopy(base)
     # Contact management regression
+    import editor
+    refused='We cannot process this request because the information in it indicates that you live outside the United States, in the United Kingdom. Example collects and processes U.S. data only.'
+    assert editor.reason('Legally required to retain your records')=='Legal retention'
+    assert editor.reason('We decline.\nFrom: You live outside our country')=='Other refusal'
+    response=arrive(text=refused,state=original_state,sender='example.org')
+    label='answer-refused'
+    args=dict(ref=ref,label=label)
+    assert response['requests'][ref]['state']=='answered', response['requests'][ref].get('manual_flags')
+    def read_editor(): return api.action(dict(op='editRead',**args))
+    def rejected_editor(**kw):
+        try: api.action(kw)
+        except ValueError: return
+        raise AssertionError('Should reject '+kw['op'])
+    v=read_editor()
+    assert v['kind']=='Location restriction' and 'voluntary deletion' in v['body'] and 'declined' in v['original']['body']
+    assert not b.eligible(response)
+    # Existing installations keep their queued wording until an explicit save.
+    legacy=copy.deepcopy(response)
+    legacy['requests'][ref].pop('reply_versions')
+    legacy['mail'][0].update(v['original'])
+    storage.save(legacy)
+    old=read_editor()
+    assert old['body']==v['original']['body'] and old['suggested']==v['body']
+    def approve_current():
+        d=api.action(dict(op='detail',ref=ref))
+        api.action(dict(op='approve',ref=ref,hash=d['queue'][0]['hash'],revision=d['revision']))
+    approve_current()
+    grant=read_editor()
+    assert grant['approved']
+    v=api.action(dict(op='editRevoke',revision=grant['revision'],**args))
+    assert not v['approved'] and not b.eligible(storage.load())
+    save=dict(op='editSave',revision=v['revision'],subject='Follow-up ['+ref+']',body='Please confirm whether you hold any matching records.',**args)
+    for sub in ['No reference',ref+'\r\nBcc: extra@example.org',ref+' req-deadbeef']:
+        rejected_editor(**dict(save,subject=sub))
+    rejected_editor(**dict(save,body=' '))
+    rejected_editor(**dict(save,label='request'))
+    rejected_editor(**dict(save,revision=old['revision']))
+    cfg=dict(endpoint='http://localhost:11434',model='sample')
+    with patch.object(local_ai,'config',return_value=cfg),patch.object(local_ai,'connect'),patch.object(local_ai,'verify'),patch.object(local_ai,'call') as model:
+        excerpt=api.action(dict(save,op='editPreview',body='Test test@example.org'))['excerpt']
+        assert 'live outside' in excerpt and 'test@example.org' not in excerpt
+        model.return_value={'message':{'content':'{"body":"Rewritten"}'}}
+        rewrite=dict(save,op='editRewrite',destination=cfg,instructions='Make it brief',excerpt=excerpt)
+        assert api.action(rewrite)==dict(body='Rewritten')
+        assert read_editor()['body']==old['body'] and 'Make it brief' in str(model.call_args)
+        rejected_editor(**dict(rewrite,destination={}))
+    api.action(save)
+    rejected_editor(**save)
+    assert not b.eligible(storage.load())
+    changed=read_editor()
+    assert changed['original']==v['original'] and changed['subject']==save['subject']
+    api.action(dict(save,revision=changed['revision'],**changed['original']))
+    assert read_editor()['body']==old['body']
+    api.action(dict(save,revision=read_editor()['revision']))
+    approve_current()
+    ready=b.eligible(storage.load())
+    assert len(ready)==1 and ready[0]['body']==save['body'] and ready[0]['to']=='privacy@example.org'
+    assert not b.eligible(arrive(state=storage.load(),text='We received your updated request.'))
+    storage.save(copy.deepcopy(base))
+    print('PASS new and legacy refusals, redacted rewrite stub, revoke, history, restore, exact approval and stale protection')
     import contacts
     original_state=copy.deepcopy(base)
     orig=original_state['requests'][ref]
@@ -832,6 +893,20 @@ with tempfile.TemporaryDirectory() as temp, patch.dict(os.environ,FDB_HOME=temp)
     assert len(staged['mail'])==1 and staged['requests'][ref]['reply_grant']['auto']
     staged['requests'][ref]['reply_grant']['after']=1
     assert b.eligible(staged)[0]['body']==cr.SAFE
+    edit=dict(ref=ref,label=cr.LABEL)
+    ai_grant=api.action(dict(op="editRead",**edit))
+    assert ai_grant["approved"]
+    ai_open=api.action(dict(op="editRevoke",revision=ai_grant["revision"],**edit))
+    api.action(dict(op="editSave",revision=ai_open["revision"],subject="Question "+ref,body="Please clarify.",**edit))
+    revision_state=storage.load()
+    assert not records.unsent(revision_state) and not cr.stage(revision_state,{ref:a})
+    proposal=cr.view(revision_state)[0]
+    assert proposal["subject"]=="Question "+ref and proposal["body"]=="Please clarify."
+    cr.action(revision_state,dict(op="replyApprove",tokens=[proposal["token"]]))
+    assert not b.eligible(revision_state)
+    revision_state["requests"][ref]["reply_grant"]["after"]=1
+    assert b.eligible(revision_state)[0]["subject"]==proposal["subject"]
+    storage.save(staged)
     with patch.object(jobs.inbound,'inbox',side_effect=inject):
         jobs.run(staged,'dummy',540,False)
     assert not records.unsent(staged) and not cr.view(staged)

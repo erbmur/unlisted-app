@@ -22,7 +22,7 @@ class CheckedInbox(__import__('imaplib').IMAP4_SSL):
         return status,data
 
 
-import contacts
+import contacts, editor
 
 def run(s,key,minute,live,manual=None):
     validate(s)
@@ -46,7 +46,9 @@ def run(s,key,minute,live,manual=None):
             # Defer changes until the original message headers have been checked.
             return dict(ref=ref,broker=state['brokers'][row['broker']]['name'],kind='unclear',answer=None,
                         meaning='Check the reply',candidate=kind)
-        return upstream(state,ref,text)
+        result=upstream(state,ref,text)
+        editor.tailor(state,row,words,result)
+        return result
     def capture(*args,**kwargs):
         closed={k:r['state'] for k,r in s['requests'].items() if r['state'] in housekeeping.FINAL}
         result=original(*args,**kwargs)

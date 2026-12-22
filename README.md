@@ -11,7 +11,7 @@ Track personal data removal requests from one private dashboard. Preview the let
   <img alt="Dashboard showing eight fictional removal requests, two reviews and the remaining daily allowance" src="docs/light.png">
 </picture>
 
-Try it offline by downloading [Unlisted-Demo.html](https://github.com/erbmur/unlisted-app/releases/download/v0.14.0/Unlisted-Demo.html) and opening it in a browser. The demo uses fictional records and disables changes.
+Try it offline by downloading [Unlisted-Demo.html](https://github.com/erbmur/unlisted-app/releases/download/v0.15.0/Unlisted-Demo.html) and opening it in a browser. The demo uses fictional records and disables changes.
 
 ## What it does
 
@@ -33,13 +33,30 @@ Local AI is optional and disabled by default. The web container needs direct acc
 4. Select **Analyse excerpt**. The request contains the reviewed text, a system prompt, optional style instructions and model settings. The result is advisory. Check the original sender, request and message before relying on it.
 5. Edit any suggested reply and choose **Save local draft** to keep a private draft with the request. This replaces any earlier local draft. It is included in campaign backups. Copy the text into Gmail manually if appropriate. Check existing scheduled replies separately to avoid duplicates.
 
+
+### Editing a reply
+
+In **Outbox**, expand a broker response and choose **Edit reply**. The recipient is fixed.
+Opening an approved draft requires revoking approval first, even if you later cancel.
+Keep the request reference in the subject. **Restore original** resets the editor.
+**Save draft** retains previous wording in the private conversation history and backups.
+Review the saved text before approving it for a future dispatch. Initial requests and scheduled reminders keep their standard templates.
+
+When Python queues a refusal reply, Unlisted checks for location restrictions and legal retention.
+Older drafts stay unchanged until you choose **Suggested response → Use suggested response** and save.
+These suggestions do not determine legal rights or close the request.
+
+**Rewrite with AI** is optional. Review the redacted excerpt of up to five recent messages and the draft.
+Only the displayed excerpt and your instructions are submitted to the configured model with the rewrite prompt.
+Check for personal details before generating and review the result before using it. Rewriting never approves mail.
+
 ### Outgoing reply permissions
 
 **Automation → AI replies** defaults to Draft only. Saving permissions cancels all queued AI replies. The existing sending switch and daily limit still apply. Restoring a snapshot resets permissions to Draft only.
 
-- **Approval required** shows eligible suggestions in **Outbox → AI reply approvals**. Review the exact recipient, subject and text. Open the conversation to edit and save a local draft. Approve one or select up to 20. Review model text for personal data or commitments before approving. Cancel in Outbox before dispatch.
+- **Approval required** shows eligible suggestions in **Outbox → AI reply approvals**. Review the exact recipient, subject and text. Choose **Edit reply** to change the subject and wording. Approve one or select up to 20. Review model text for personal data or commitments before approving. Cancel in Outbox before dispatch.
 - **Automatic** adds a single pre-authorised clarification about erasure when a broker only mentions advertising opt-out. It requires Automatic inbox analysis, Autonomous campaign processing, an authenticated new first reply and a high-confidence inbox suggestion matching the displayed sentence exactly. All other eligible text needs review. The model cannot choose a recipient or trigger dispatch.
-- Replies use the registered address from the sent request and its subject with Re: added. The request reference, sender, thread and aligned authentication must match. Missing evidence, alternate addresses, conflicting queued mail and uncertain delivery block sending. A new matched reply or changed approval invalidates the draft. Earlier drafts with no analysis ID must be saved again. One AI reply per broker and recipient per campaign. There is no additional daily run. The minimum delay (60 minutes by default) determines the earliest eligible dispatch. See Activity and the request conversation for submitted messages.
+- Replies use the registered address from the sent request and default to the original subject with Re: added. The request reference, sender, thread and aligned authentication must match. Missing evidence, alternate addresses, conflicting queued mail and uncertain delivery block sending. A new matched reply or changed approval invalidates the draft. Earlier drafts with no analysis ID must be saved again. One AI reply per broker and recipient per campaign. There is no additional daily run. The minimum delay (60 minutes by default) determines the earliest eligible dispatch. See Activity and the request conversation for submitted messages.
 
 ### Intelligent inbox
 
@@ -115,7 +132,7 @@ Use an x86-64 Linux host with rootful Docker, Compose v2, Bash, curl and OpenSSL
 
 ```bash
 mkdir unlisted-service && cd unlisted-service
-release=https://github.com/erbmur/unlisted-app/releases/download/v0.14.0
+release=https://github.com/erbmur/unlisted-app/releases/download/v0.15.0
 curl -fsSLO "$release/compose.registry.yaml"
 curl -fsSLO "$release/install.sh"
 less install.sh
@@ -139,7 +156,7 @@ Back up your deployment first, pause sending and let current jobs finish. Keep t
 
 If switching from a v0.3.0 source build, download the new compose.registry.yaml asset into your existing deployment folder. Use `docker compose -f compose.registry.yaml --profile mail` in place of `docker compose --profile mail` below. Keep using that file for future operations. Check your port binding and any local customisations first.
 
-Set UNLISTED_VERSION in the deployment .env to the desired compatible tag, for example 0.14.0. Run as your Docker administrator.
+Set UNLISTED_VERSION in the deployment .env to the desired compatible tag, for example 0.15.0. Run as your Docker administrator.
 
 ```bash
 docker compose --profile mail pull

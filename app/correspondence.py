@@ -85,11 +85,13 @@ def proposal(s,r,items):
     saved=r.get('desk_suggestion',{})
     if saved.get('source')==item['source'] and saved.get('analysis')!=item['id']:
         return
-    text=saved.get('text') if saved.get('source')==item['source'] and saved.get('analysis')==item['id'] else item['reply'].strip()
+    edited=saved.get("source")==item["source"] and saved.get("analysis")==item["id"]
+    text=saved.get("text") if edited else item["reply"].strip()
+    subject=saved.get("subject") if edited else None
     if not text or len(text)>3000 or re.search(r'[\x00-\x08\x0b-\x1f\x7f\u202a-\u202e\u2066-\u2069]',text):
         return
     p=dict(ref=r['ref'],broker=s['brokers'][r['broker']]['name'],to=target,
-           subject='Re: '+r['subject'],body=text,label=LABEL)
+           subject=subject or 'Re: '+r['subject'],body=text,label=LABEL)
     p['token']=b.digest([p,item['id'],item['source'],r['state'],r.get('log'),r.get('manual_flags'),
                          r.get('desk_resolved'),r.get('desk_steps'),s['profile']['email'],policy])
     return p

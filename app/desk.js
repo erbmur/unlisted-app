@@ -103,7 +103,7 @@ async function findModels(){
   if(models.length)pick.focus()
  }catch(e){status.textContent=e.message}
 }
-const aiName=k=>({redirect:'Address change',acknowledgement:'Receipt acknowledged',processing:'Processing',form:'Form requested',identity_check:'Identity check',advertising_opt_out:'Advertising opt-out',deletion_claim:'Erasure claimed',no_record:'No record claimed',refusal:'Refusal',suspicious:'Suspicious',unclear:'Unclear'}[k]||'Unclear');
+const aiName=k=>({location_refusal:'Location restriction',legal_retention:'Legal retention',redirect:'Address change',acknowledgement:'Receipt acknowledged',processing:'Processing',form:'Form requested',identity_check:'Identity check',advertising_opt_out:'Advertising opt-out',deletion_claim:'Erasure claimed',no_record:'No record claimed',refusal:'Refusal',suspicious:'Suspicious',unclear:'Unclear'}[k]||'Unclear');
 const aiFormat=t=>esc(t).replace(/\*\*([^*\n]+)\*\*/g,'<strong>$1</strong>').replace(/^[-*] /gm,'• ').replace(/\n/g,'<br>');
 function interpretation(a,ref){
  if(!a)return '';
@@ -221,7 +221,7 @@ function downloadCSV(){
  link.download='unlisted-'+data.analytics.today+'.csv';link.click();setTimeout(()=>URL.revokeObjectURL(link.href),30000)
 }
 function releases(){
- const u=data.updates||{current:'0.14.0'};
+ const u=data.updates||{current:'0.15.0'};
  return `<div class="card"><div class="spread"><h2>Software updates</h2><span class="pill">Installed v${esc(u.current)}</span></div>
  <p>${u.failed?'Check failed. Try again later. ':''}${u.available?'Update available · v'+esc(u.latest):u.latest&&!u.failed?'Up to date':!u.checked?'No checks yet':''} ${u.checked?' · '+esc(stamp(u.checked)):''}</p>
  <div class="flex">${btn('Check now','checkRelease')}${btn(u.automatic?'Disable daily checks':'Enable daily checks','watchRelease',u.automatic?'off':'on')}<a style="color:var(--accent)" href="https://github.com/erbmur/unlisted-app/releases/latest" target="_blank" rel="noreferrer">View release ↗</a></div>
@@ -264,7 +264,7 @@ function settings(){
  <form data-op="gmail" class="card" style="margin-top:16px"><h2>Gmail</h2><p>${data.connection?'Last verified '+esc(stamp(data.connection.date)):data.gmail?'Key stored • Test needed':'No key configured'}</p>
  ${data.preview?field('password','App password (leave blank to retest)','','password','autocomplete="new-password"')+'<p>Uses SMTP and IMAP login only. Stores the key on this host after success. Use HTTPS or an SSH tunnel.</p><button>Test and save</button>':btn('Check inbox','sync')}</form></div></div>
  <div class="pair"><div class="card"><h2>Snapshots</h2><p>Local records, including correspondence. Credentials are separate.</p>${btn('Create snapshot','backup')}${data.backups.map(x=>`<div class="event spread"><small>${esc(x)}</small>${data.preview?btn('Restore','restore',x):''}</div>`).join('')}</div>
- <div class="card"><h2>System</h2><p>Unlisted 0.14.0 · Read-only MCP and report key</p><code>SHA-256 · ${esc(data.fingerprint)}</code><div class="flex actions">${btn('Rotate key','rotate')}${btn('Refresh directory','refresh')}</div><p>Refreshing the registry may change brokers and draft recipients.</p></div></div>
+ <div class="card"><h2>System</h2><p>Unlisted 0.15.0 · Read-only MCP and report key</p><code>SHA-256 · ${esc(data.fingerprint)}</code><div class="flex actions">${btn('Rotate key','rotate')}${btn('Refresh directory','refresh')}</div><p>Refreshing the registry may change brokers and draft recipients.</p></div></div>
  ${releases()}${aiSettings()}${notifications()}<div class="card"><h2>Mailbox jobs</h2>${data.jobs.length?data.jobs.map(x=>'<details><summary>'+esc(stamp(x.started)+' • '+x.stage)+'</summary><pre>'+esc(JSON.stringify(x,null,2))+'</pre></details>').join(''):'No jobs recorded in this instance.'}</div>`
 }
 function show(html){id('detail').innerHTML=html;if(!id('modal').open)id('modal').showModal();id('modal').scrollTop=0}
@@ -288,6 +288,74 @@ function broker(key){
  const r=data.brokers.find(x=>x.key===key);
  show(`<small>Directory</small><h2>${esc(r.name)}</h2><p>${r.excluded?'Excluded from automatic sending':'Listed in the directory'}</p>${btn(r.excluded?'Include broker':'Exclude broker','exclude',key)}${contactPanel(key,r.contact)}<h3 style="margin-top:22px">Linked requests</h3>${data.items.filter(x=>x.key===key).map(x=>btn(x.ref,'open',x.ref)).join(' ')||'None'}`)
 }
+function editButton(m){
+ return !sample&&!data.preview&&/^(answer-.+|final-notice|ai-reply)$/.test(m.label)?btn('Edit reply','editReply',m.ref+':'+m.label)+' ':''
+}
+let editing=null;
+async function editReply(value){
+ const [ref,label]=value.split(':');
+ let draft=await api('/api/action',{op:'editRead',ref,label});
+ if(draft.approved){
+  if(!confirm('Revoke approval now so the old reply cannot be dispatched while you edit? Closing the editor will leave it unapproved.'))return;
+  draft=await api('/api/action',{op:'editRevoke',ref,label,revision:draft.revision});
+  await refresh()
+ }
+ editing=draft;
+ const ai=data.ai?.endpoint;
+ show(`<small>OUTBOX · ${esc(ref)}</small><h2>Edit reply</h2>
+ <p>To <strong>${esc(draft.to)}</strong></p>
+ ${draft.kind?`<div class="guidance"><b>${esc(draft.kind)}</b><p>${draft.body===draft.suggested?'This draft already uses the suggested wording.':'Compare the suggested wording before replacing the body.'}</p>
+ <details><summary>Suggested response</summary><pre>${esc(draft.suggested)}</pre>${btn('Use suggested response','editSuggested')}</details></div>`:''}
+ <label>Subject<input id="editSubject" maxlength="300" value="${esc(draft.subject)}"></label>
+ <small>Keep ${esc(ref)} in the subject so replies can be matched.</small>
+ <label>Message<textarea id="editBody" rows="12" maxlength="${label==='ai-reply'?3000:6000}">${esc(draft.body)}</textarea></label>
+ <div class="flex actions">${btn('Restore original','editOriginal')}${ai?btn('Rewrite with AI','editPreview'):''}</div>
+ ${ai?`<section id="rewriteReview" hidden><h3>Review before sharing</h3>
+ <p>Only the text below and your instructions go to ${esc(data.ai.model)} at ${esc(ai)}. Redaction can miss details. Remove anything private.</p>
+ <label>Recent correspondence and draft<textarea id="editExcerpt" rows="8" maxlength="8500"></textarea></label>
+ <label>Instructions (optional)<textarea id="editInstructions" rows="2" maxlength="600" placeholder="Keep it polite and ask whether they hold any records."></textarea></label>
+ ${btn('Generate suggestion','editGenerate')}<p id="editStatus" role="status"></p>
+ <div id="rewriteResult" hidden><pre id="rewriteText"></pre>${btn('Use this wording','editUse')}</div></section>`:'<p>Connect Ollama in Settings to enable rewriting.</p>'}
+ <p>Saving retains earlier wording in private history. You must approve the saved reply separately.</p>
+ <div class="flex actions">${btn('Save draft','editSave','','primary')}${btn('Cancel','editCancel')}</div>`)
+ id('modal').scrollTop=0
+}
+async function editAction(c){
+ const x=editing;
+ if(!x)return;
+ const body=id('editBody'),subject=id('editSubject'),base={ref:x.ref,label:x.label,revision:x.revision};
+ if(c==='editCancel'){id('modal').close();return}
+ if(c==='editSave'){
+  await change('editSave',{...base,subject:subject.value,body:body.value});
+  if(x.label!=='ai-reply'){await openRow(x.ref);const link=id('detail').querySelector('[data-c=approve]');if(link){link.closest('details').open=true;link.scrollIntoView({block:'nearest'})}}
+  return
+ }
+ if(c==='editPreview'){
+  const text=body.value;
+  const result=await api('/api/action',{op:'editPreview',...base,body:text});
+  if(!body.isConnected||body.value!==text)return;
+  id('editExcerpt').value=result.excerpt;
+  id('rewriteReview').hidden=false;id('rewriteResult').hidden=true;
+  id('editExcerpt').focus();return
+ }
+ if(c==='editGenerate'){
+  id('editStatus').textContent='Rewriting…';id('rewriteResult').hidden=true;
+  try{
+   const result=await api('/api/action',{op:'editRewrite',...base,destination:data.ai,excerpt:id('editExcerpt').value,instructions:id('editInstructions').value});
+   if(!body.isConnected||!id('modal').open)return;
+   id('rewriteText').textContent=result.body;id('rewriteResult').hidden=false;
+   id('editStatus').textContent='Check the wording and add your signature if needed. Your draft is unchanged.';
+   id('rewriteResult').scrollIntoView({block:'nearest'})
+  }finally{if(body.isConnected&&id('rewriteResult').hidden)id('editStatus').textContent='Draft unchanged.'}
+  return
+ }
+ if(c==='editOriginal'){subject.value=x.original.subject;body.value=x.original.body}
+ else if(c==='editSuggested')body.value=x.suggested;
+ else if(c==='editUse')body.value=id('rewriteText').textContent;
+ if(id('rewriteReview'))id('rewriteReview').hidden=true;
+ body.focus()
+}
+
 function letter(m,tag,extra=''){
  return `<details><summary>${esc(tag)}</summary><p>${esc(m.date||'')} ${esc(m.to||m.sender||'')}</p><b>${esc(m.subject)}</b><pre>${esc(m.body||'No body available')}</pre>${extra}</details>`
 }
@@ -392,7 +460,7 @@ async function openRow(ref){
  const blocked=r.review.includes('uncertain_delivery');
  const queued=d.queue.map(m=>{
   const actions=m.approved?btn('Revoke approval','revoke',ref):/^(answer-|final-notice)/.test(m.label)?data.preview?'<p>Approvals are locked in preview.</p>':btn('Approve for next dispatch','approve',ref+':'+m.hash)+' '+btn('Reject reply','reject',ref+':'+m.hash,'danger'):'';
-  return letter(m,'Queued · '+m.label+(m.approved?' · Approved':''),blocked?'':actions)
+  return letter(m,'Queued · '+m.label+(m.approved?' · Approved':''),blocked?'':editButton(m)+actions)
  }).join('');
  show('<small>'+esc(ref)+'</small><h2>'+esc(r.broker)+'</h2><p>'+esc(r.state)+' · Sent '+esc(r.sent||'—')+' · Due '+esc(r.due||'—')+'</p>'+
  (d.ticket?'<p>Broker reference · <code>'+esc(d.ticket)+'</code></p>':'')+
@@ -409,6 +477,7 @@ async function openRow(ref){
  '<h3>Private notes</h3><p>Stored with this campaign and its backups. Never included in outgoing letters or MCP.</p>'+
  (d.notes||[]).slice().reverse().map(n=>'<div class="event"><small>'+esc(stamp(n.date))+'</small><div class="note">'+esc(n.text)+'</div></div>').join('')+
  '<form data-op="note"><input type="hidden" name="ref" value="'+esc(ref)+'"><label>Review note<textarea name="text" maxlength="1000" required rows="3" placeholder="What did you check? What still needs doing?"></textarea></label><button '+(sample?'disabled':'')+'>Save note</button></form>'+
+ ((d.versions||[]).length?'<h3>Earlier reply drafts</h3>'+d.versions.slice().reverse().map(x=>letter(x,x.action+' · '+stamp(x.date))).join(''):'')+
  '<h3>History</h3>'+r.history.slice().reverse().map(h=>'<div class="event">'+esc(h)+'</div>').join(''))
 }
 const prompts={reject:'Set this reply aside without sending it?',run:'Send these emails through Gmail now?',prepare:'Create real drafts for review? Sending stays paused.',form:'Record a form you already submitted? This updates the tracking deadline. No form is submitted here.',resolve:'Close this review? This does not confirm deletion or release a sending hold.',approve:'Queue this exact reply for the next enabled dispatch?',rotate:'Replace the key? Existing MCP and report clients will stop working.',enable:'Permit real Gmail submissions at the scheduled time?',restore:'Replace local records with this snapshot? Your current records will be backed up.',refresh:'Refresh from public registries? This can change contact addresses.',profile:'Save these details and regenerate pending letters?',exclude:'Change this broker’s inclusion in future automatic sends?'};
@@ -449,6 +518,8 @@ document.addEventListener('click',e=>{
   return
  }
  guard(async()=>{
+ if(c==='editReply')return editReply(v);
+ if(c.startsWith('edit'))return editAction(c);
  if(c==='replyApprove'||c==='replyCancel'){
    const tokens=v?[v]:Array.from(document.querySelectorAll('input[name=grant]:checked'),n=>n.value);
    if(!tokens.length||tokens.length>20)throw Error('Select between 1 and 20 drafts.');
@@ -541,6 +612,7 @@ document.addEventListener('submit',e=>{
  }else await change(form.dataset.op,vals)})
 });
 id('modal').onclose=()=>{
+ if(!id('modal').open){editing=null;if(id('editBody'))id('detail').textContent=''}
  if(!id('modal').open&&id('aiPaste'))id('detail').textContent='';
 };
 id('refresh').onclick=()=>guard(refresh);
@@ -582,12 +654,12 @@ function approvalPanel(rows=[]){
    const state=x.queued?(x.stale?'Held · approval changed':(x.auto?'Automatic':'Approved')+' · eligible from '+when+' London'):'Check before approving';
    return `<div class="event"><div class="spread"><b>${esc(x.broker)} · ${esc(x.ref)}</b><span class="pill">${esc(state)}</span></div>
    <p>To <strong>${esc(x.to)}</strong></p><p>${esc(x.subject)}</p><pre>${esc(x.body)}</pre>
-   <div class="flex actions">${btn('Open conversation','open',x.ref)}
+   <div class="flex actions">${btn('Open conversation','open',x.ref)}${x.stale?'':editButton(x)}
    ${x.queued?btn('Cancel reply','replyCancel',x.token,'danger'):
    '<label class="flex"><input type="checkbox" name="grant" style="width:auto" value="'+esc(x.token)+'"> Select for approval</label>'+btn('Approve reply','replyApprove',x.token,'primary')}</div></div>`
  }).join('');
  return `<div class="card"><div class="spread"><h2>AI reply approvals</h2>${btn('Reply permissions','nav','Automation')}</div>
- <p>${on?'Check each recipient, subject and body. Edit in the conversation and save locally first. Only authenticated replies to the original address qualify.':'Draft only. Enable approvals in Automation to review eligible replies here.'}</p>
+ <p>${on?'Check each recipient, subject and body. Editing an approved reply revokes its approval. Only authenticated replies to the original address qualify.':'Draft only. Enable approvals in Automation to review eligible replies here.'}</p>
  ${list||'<small>No eligible replies.</small>'}
  ${rows.some(x=>!x.queued)?btn('Approve selected','replyApprove','','primary'):''}</div>`
 }
@@ -649,7 +721,7 @@ async function loadPlan(){
  const s=data.stats;
  id('content').innerHTML=approvalPanel(p.approvals)+'<div class="card"><div class="spread"><h2>Current queue</h2><b>'+s.remaining_today+' / '+s.daily_cap+' attempts left</b></div><p>'+(p.dispatched?'Today’s dispatch has already run. ':'')+'Open a request to approve or reject a reply. Exclusions persist until restored in Directory.</p>'+
  (p.uncertain?'<p class="pill warm">Delivery uncertain · sending blocked</p>'+btn(p.uncertain,'open',p.uncertain):'')+
- (p.pending.map(m=>letter(m,m.broker+' · '+m.label+' · '+m.reason,btn('Review request','open',m.ref)+' '+btn(data.brokers.find(x=>x.key===m.key)?.excluded?'Include broker':'Exclude broker','exclude',m.key))).join('')||'<p>No emails queued.</p>')+
+ (p.pending.map(m=>letter(m,m.broker+' · '+m.label+' · '+m.reason,editButton(m)+btn('Review request','open',m.ref)+' '+btn(data.brokers.find(x=>x.key===m.key)?.excluded?'Include broker':'Exclude broker','exclude',m.key))).join('')||'<p>No emails queued.</p>')+
  '<div class="flex actions">'+(!data.preview&&!s.automatic_mode&&!p.dispatched&&s.remaining_today?btn('Prepare without sending','prepare'):'')+(s.automatic_mode?btn('Run now','reviewRun'):'')+btn('Reload','reload')+'</div></div>'+
  '<div class="card forecast">'+projected(p)+'</div><div class="card"><h2>Failed submissions</h2><p>'+ (p.failed.map(ref=>btn(ref,'open',ref)).join(' ')||'None recorded.')+'</p></div>'
 }

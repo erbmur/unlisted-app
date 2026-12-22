@@ -67,6 +67,31 @@ window.addEventListener('load', async () => {
   document.querySelector('dialog').close();
   await click('button[data-c="month"][data-v="-1"]');
   if (!document.querySelector('.calendar') || document.documentElement.scrollWidth>innerWidth+1) throw Error('Calendar overflow');
+  const realApi=api;
+  const oldText='Original text',subject='Re: Test [req-12345678]';
+  let saved=null;
+  data.ai={endpoint:'http://localhost:11434',model:'test'};
+  api=async(path,d)=>{
+    if(d?.op==='editRead')return {ref:d.ref,label:d.label,subject,body:oldText,original:{subject,body:oldText},
+      to:'privacy@example.org',kind:'Location restriction',suggested:'Please check your records.',revision:'test'};
+    if(d?.op==='editPreview')return {excerpt:'Recent reply'};
+    if(d?.op==='editRewrite')return {body:'Edited wording'};
+    if(d?.op==='editSave'){saved=d;return {message:'Saved'};}
+    return realApi(path,d)
+  };
+  await editReply(data.items[0].ref+':answer-refused');
+  await click('[data-c=editSuggested]');
+  if(id('editBody').value!=='Please check your records.')throw Error('Location wording');
+  await click('[data-c=editOriginal]');
+  if(id('editBody').value!==oldText)throw Error('Restore wording');
+  await click('[data-c=editPreview]');
+  await click('[data-c=editGenerate]');
+  if(id('editBody').value!==oldText||id('rewriteResult').hidden)throw Error('Rewrite preview');
+  await click('[data-c=editUse]');
+  if(id('editBody').value!=='Edited wording')throw Error('Apply rewrite');
+  if(id('modal').scrollWidth>id('modal').clientWidth+1)throw Error('Editor overflow');
+  await click('[data-c=editSave]');
+  if(saved?.body!=='Edited wording'||saved?.revision!=='test')throw Error('Draft was not saved');
   document.body.setAttribute('data-browser-check','passed');
 });
 </script>
