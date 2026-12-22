@@ -15,6 +15,14 @@ window.addEventListener('load', async () => {
   const fits=()=>{if(document.documentElement.scrollWidth>innerWidth+1)throw Error('Width '+section)};
   fits();
   if(!document.querySelector('.ring')||document.querySelectorAll('.queueRow').length!==2)throw Error('Overview totals');
+  await click('[data-c=follow][data-v="External steps"]');
+  if(document.querySelectorAll('#list [data-c=open]').length!==1)throw Error('Step filter');
+  await click('#list [data-c=open]');
+  if(!document.querySelector('.audit')||!document.querySelector('.decision'))throw Error('Missing decision');
+  await click('[data-c=steps]');
+  if(!document.querySelector('[data-pane=Request-outcome]').offsetWidth)throw Error('Step navigation');
+  id('modal').close();
+  await click('nav [data-v=Overview]');
   if(innerWidth<=900){
     await click('#menu');
     if(!id('nav').offsetWidth)throw Error('Navigation unavailable');

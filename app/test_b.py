@@ -335,13 +335,13 @@ with tempfile.TemporaryDirectory() as temp, patch.dict(os.environ,FDB_HOME=temp,
     with patch.object(updates.httpx,'get') as get:
         updates.daily()
         get.assert_not_called()
-        get.return_value.json.return_value=dict(tag_name='v0.19.0')
+        get.return_value.json.return_value=dict(tag_name='v0.20.0')
         api.action(dict(op='watchRelease',ref='on'))
         updates.daily()
         updates.daily()
         get.assert_called_once()
         assert get.call_args.args==(updates.SOURCE,) and updates.status()['available']
-        get.return_value.json.return_value=dict(tag_name='v0.18.0')
+        get.return_value.json.return_value=dict(tag_name='v0.19.0')
         op('checkRelease')
         assert not updates.status()['available']
         get.side_effect=updates.httpx.ConnectError('offline')
@@ -696,13 +696,13 @@ with tempfile.TemporaryDirectory() as temp, patch.dict(os.environ,FDB_HOME=temp,
 
     import processing
     def receipt(level='assisted',sender='example.org',subject='(Request ID: ABCDEFGHJ) Request logged successfully',
-                body='Your privacy enquiry is in our queue.',duplicate=False,passed=True):
+                body='Your privacy enquiry is in our queue.',duplicate=False,passed=True,parent=''):
         state=copy.deepcopy(base)
         state['desk_processing']=level
         if duplicate:
             state['requests']['req-11111111']=dict(state['requests'][ref],ref='req-11111111')
         evidence=auth.replace('partner.example',sender) if passed else ''
-        raw=('From: Agent <team@'+sender+'>\r\nSubject: '+subject+'\r\nAuthentication-Results: '+evidence+'\r\n\r\n'+body).encode()
+        raw=('From: Agent <team@'+sender+'>\r\nSubject: '+subject+'\r\nAuthentication-Results: '+evidence+'\r\n'+('In-Reply-To: '+parent+'\r\n' if parent else '')+'\r\n'+body).encode()
         def receive(state,**kw):
             row=state['requests'][ref]
             return [jobs.inbound.read_message(state,state['profile'],{ref:row},set(),set(),ref,
@@ -710,6 +710,42 @@ with tempfile.TemporaryDirectory() as temp, patch.dict(os.environ,FDB_HOME=temp,
         with patch.object(jobs.inbound,'inbox',side_effect=receive):
             jobs.run(state,'dummy',540,False)
         return storage.load()['requests'][ref]
+    # Production mailbox handling with synthetic Gmail messages, no network.
+    progress=receipt(subject='Request ID: ZXCDE123',body='Your request is currently under review.')
+    assert progress['state']=='acknowledged' and progress['due_at']==r['due_at']
+    assert progress['desk_in'][-1]['routine']=='progress'
+    assert receipt(subject='Request ID: ZXCDE123',body='Your request is under review. Please verify your email address.')['state']=='sent'
+    assert op('dashboard')['items'][0]['externalStep']=='verified'
+    assert receipt(subject='Request ID: ZXCDE123',body='Your request is currently under review.',duplicate=True)['state']=='sent'
+    assert receipt(subject='Request ID: ZXCDE123',body='Your request is currently under review.',passed=False)['state']=='sent'
+    assert receipt(subject='Request ID: ZXCDE123',body='Your request is currently under review.',level='manual')['state']=='sent'
+    for phrase,outcome in [('We have deleted all your personal data.','done'),('We have no records for you.','no_record')]:
+        args=dict(subject='Your privacy request',body=phrase,level='autonomous',parent='<outgoing@example.org>')
+        assert receipt(**args)['state']==outcome
+        audit=op('detail')['incoming'][-1]['decision']
+        assert audit['reference']=='absent' and audit['sender'] and audit['thread'] and audit['after']==outcome
+        for change in [dict(parent=''),dict(passed=False),dict(duplicate=True),dict(level='assisted'),dict(level='manual'),
+                       dict(subject='Other request'),dict(body=phrase+' Except billing records.'),dict(body=phrase+' req-ffffffff'),
+                       dict(body=phrase+' Please verify your email address.'),dict(parent='<wrong@example.org>')]:
+            assert receipt(**{**args,**change})['state']=='sent',change
+    mixed=receipt(level='autonomous',subject='Re: '+r['subject'],body='We have deleted all your personal data. Please verify your email address.')
+    assert mixed['state']=='sent' and mixed['desk_in'][-1]['step']=='verified'
+    op('recordStep',revision=revision(),kind='verified',ticket='TEST-STEP')
+    assert op('dashboard')['items'][0]['stepRecorded'] and op('detail')['held']
+    op('undoStep',revision=revision(),kind='verified')
+    assert not op('dashboard')['items'][0]['stepRecorded']
+    def batch(state,**kw):
+        items=[]
+        for message in ('Please verify your email address.', 'We have deleted all your personal data.'):
+            raw=('From: team@example.org\r\nSubject: Re: '+r['subject']+'\r\nAuthentication-Results: '+
+                 auth.replace('partner.example','example.org')+'\r\n\r\n'+message).encode()
+            items.append(jobs.inbound.read_message(state,state['profile'],state['requests'],set(),set(),ref,'subject',raw))
+        return items
+    with patch.object(jobs.inbound,'inbox',side_effect=batch):
+        jobs.run(copy.deepcopy(base),'dummy',540,False)
+    assert op('detail')['state']!='done' and op('detail')['incoming'][-1]['batch_hold']
+    print('PASS progress triage, changed subjects, step holds and decision evidence')
+
     row=receipt()
     assert row['state']=='acknowledged' and row['their_ref']=='ABCDEFGHJ' and not op('detail')['held']
     assert row['due_at']==r['due_at']
@@ -756,6 +792,7 @@ with tempfile.TemporaryDirectory() as temp, patch.dict(os.environ,FDB_HOME=temp,
         processing.consume()
         assert op('detail')['state']==('acknowledged' if passed else 'sent')
         assert op('detail')['held']!=passed
+        assert op('detail')['aiReceipt']==passed
     smtp.assert_not_called()
     print('PASS processing modes, legacy hold recovery, AI boundaries, receipts, deadlines and reminders')
     # Personal-inbox steps must work without a saved reply or mailbox access.

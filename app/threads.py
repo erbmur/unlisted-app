@@ -62,4 +62,8 @@ def external_step(request, queue, action):
     ticket=action.get('ticket','')
     if not isinstance(ticket,str) or not re.fullmatch(r'[a-zA-Z0-9_-]{0,64}',ticket.strip()):
         raise ValueError('Enter only the broker request ID, up to 64 letters, numbers, hyphens or underscores.')
-    request.setdefault('desk_steps',{})[kind]=dict(date=b.now().isoformat(timespec='seconds'),ticket=ticket.strip())
+    step=dict(date=b.now().isoformat(timespec='seconds'),ticket=ticket.strip())
+    current=(request.get('desk_in') or [{}])[-1]
+    if current.get('raw_hash'):
+        step['message']=current['raw_hash']
+    request.setdefault('desk_steps',{})[kind]=step

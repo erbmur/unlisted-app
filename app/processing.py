@@ -37,7 +37,7 @@ def unique(s,r,domain):
 def regular(s,r,entry,info,model=False):
     if (level(s)=='manual' or r['state'] not in ('sent','acknowledged') or r.get('via')=='form'
             or not r.get('sent_at') or s.get('gmail_uncertain') or r.get('answers')
-            or entry.get('truncated') or entry.get('ignored') or entry.get('kind') not in ROUTINE+('stranger','received')
+            or entry.get('step') or entry.get('delivery_notice') or entry.get('truncated') or entry.get('ignored') or entry.get('kind') not in ROUTINE+('stranger','received')
             or info['classification'] not in ('received','unclear') or not entry.get('body')):
         return ''
     ev=info['evidence']
@@ -46,25 +46,31 @@ def regular(s,r,entry,info,model=False):
         return ''
     text=entry['subject']+' '+html.unescape(re.sub(r'<[^>]{1,500}>',' ',entry['body']))
     refs=set(re.findall(r'req-[a-f0-9]{8}',text.lower()))
-    if (refs and refs!={r['ref']}) or RISK.search(text) or not (info['strong'] or domain==info['registered']):
+    if ticket(entry) and r.get('their_ref') and ticket(entry)!=r['their_ref']:
         return ''
+    if (refs and refs!={r['ref']}) or RISK.search(text) or re.search(r'\b(?:not (?:been |yet )?(?:accepted|received|logged|processing|registered|submitted)|never|failed to|before we can|unless|declined|cancelled|rejected|invalid)\b',text,re.I) or not (info['strong'] or domain==info['registered']):
+        return ''
+    progress=bool(not entry.get('html') and PROGRESS.fullmatch(' '.join(entry['body'].split()))
+                  and not CONFLICT.search(entry['subject']) and not re.search(r'[?]|https?://',entry['subject'],re.I))
     matched=info['reference'] or ev.get('thread')
-    if not matched and not (domain==info['registered'] and unique(s,r,domain) and ticket(entry) and ACK.search(text)):
+    if not matched and not (domain==info['registered'] and unique(s,r,domain) and ticket(entry) and (ACK.search(text) or progress)):
         return ''
     if AWAY.search(text):
         return 'away'
+    if progress:
+        return 'progress'
     if ACK.search(text) or info['classification']=='received' or model:
         return 'received'
     return ''
 
 
 def record(s,r,entry,kind,origin):
-    if kind=='received':
+    if kind in ('received','progress'):
         r['state']='acknowledged'
         records.log(r,'Reply: received.')
     if ticket(entry):
         r.setdefault('their_ref',ticket(entry))
-    action=origin+(' · Out of office, deadline retained' if kind=='away' else ' · Receipt recorded, deadline retained')
+    action=origin+(' · Out of office, deadline retained' if kind=='away' else ' · Progress recorded, deadline retained' if kind=='progress' else ' · Receipt recorded, deadline retained')
     records.log(r,action)
     log(s,r,action)
 
@@ -137,7 +143,86 @@ def consume():
             if regular(s,r,entry,outcomes.inspect(s,r),model=True)=='received':
                 r['manual_flags']=[x for x in r.get('manual_flags',[]) if x!=entry['kind']]
                 r['desk_decision']=item['source']
+                r['desk_receipt_ai']=item['source']
                 record(s,r,entry,'received','Authenticated reply + AI')
                 changed=True
         if changed and b.master() and not (b.CONTROL/'run').exists():
             b.storage.save(s)
+
+# Only plain, self-contained progress reports qualify for the extra receipt path.
+PROGRESS = re.compile(
+    r"(?:your (?:privacy |deletion |erasure |data removal )?request (?:is (?:currently )?(?:under review|in progress|being reviewed|being processed)|has been (?:assigned to our privacy team|forwarded to our privacy team))"
+    r"|we are (?:currently )?(?:reviewing|processing) your (?:privacy |deletion |erasure )?request)"
+    r"(?:[.!] we will (?:contact you|follow up|be in touch|notify you)(?: once (?:complete|completed))?)?[.!]?", re.I)
+VERIFY = re.compile(r"\b(?:(?:confirm|verify|validate) (?:your |the )?(?:e-?mail(?: address)?|identity)|(?:email|identity) verification (?:is )?required|verification link)\b", re.I)
+ACTION = re.compile(r"\b(?:fill (?:in|out)|complete|submit|use) (?:our |the |this |a )?(?:online |privacy |request |opt-out )*form\b", re.I)
+CONFLICT = re.compile(r"\b(?:not|never|no|failed|denied|declined|cannot|withdrawn|cancelled|rejected|incomplete|expired|except|unless|if|before|but|however|only|verify|confirm|click|link|form|provide|send|visit|reply|must|need|please)\b",re.I)
+
+
+def step_hint(entry):
+    if entry.get('ignored') or entry.get('kind') in ('bounced','delayed','unreadable'):
+        return ''
+    body=html.unescape(re.sub(r'<[^<>]+>', ' ', entry.get('body') or '')) if entry.get('html') else entry.get('body','')
+    text=' '.join((entry.get('subject','')+' '+(body or '')).split())
+    if VERIFY.search(text) or entry.get('kind')=='click_link':
+        return 'verified'
+    if entry.get('kind')=='use_form' or ACTION.search(text):
+        return 'submitted'
+    return ''
+
+
+def threaded_final(s,r,entry,info):
+    """A changed subject needs an exact sent Message-ID and an unambiguous sender."""
+    ev=info['evidence']
+    domain=info['domain']
+    return bool(entry['kind']=='unconfirmed' and not entry.get('html') and not entry.get('robot')
+                and not entry.get('truncated') and not entry.get('ignored')
+                and domain and domain==info['registered'] and domain not in inbound.SHARED_MAIL
+                and ev.get('aligned') and ev.get('single') and ev.get('thread')
+                and not entry.get('multipart') and not entry.get('delivery_notice')
+                and re.fullmatch(r'(?:re: )?(?:your )?(?:privacy|deletion|erasure|data removal) request(?: (?:update|completed|response))?',entry['subject'].strip(),re.I)
+                and unique(s,r,domain)
+                and re.fullmatch(r'(?:we (?:have )?(?:deleted|erased) all your personal (?:data|information)|we do not hold any personal (?:data|information) (?:about|on) you|we have no records (?:for|about) you)\.?',' '.join(entry['body'].split()),re.I))
+
+
+def explain(s,r,entry,original,prior):
+    """Freeze the intake decision separately from later AI labels or manual changes."""
+    kind=entry['kind']
+    ev=entry['evidence']
+    domain=addresses.plain_domain(addresses.sender(entry['sender']))
+    registered=addresses.email_domain(s['brokers'][r['broker']].get('email'))
+    refs=set(re.findall(r'req-[a-f0-9]{8}',(entry['subject']+' '+entry['body']).lower()))
+    if kind in ('done','no_record'):
+        why='Authenticated original thread with a changed subject' if entry.get('thread_final') else (
+             'Authenticated alternate domain, reference and original thread matched' if entry.get('verified_alternate') else 'Authenticated registered domain and request reference matched')
+    elif kind=='received':
+        why={'away':'Out of office','progress':'Progress update'}.get(entry.get('routine'),'Receipt')+' from an authenticated sender. Deadline retained.'
+    elif kind in ('bounced','delayed','unreadable'):
+        why='Delivery or message reading problem. Check the original in Gmail.'
+    elif prior in ('done','no_record'):
+        why='New reply after completion. Check whether the previous outcome still applies.'
+    elif entry.get('step'):
+        why='Possible verification or form step. Check the original before acting.'
+    elif kind=='redirect':
+        why='A new destination needs independent verification.'
+    elif kind=='refused':
+        why='Refusal detected. Review the response before approving any follow-up.'
+    elif entry.get('batch_hold'):
+        why='An earlier message in this sync still needs review.'
+    elif entry.get('processing')=='manual':
+        why='Manual processing was selected when the reply arrived.'
+    elif not ev.get('aligned') or not ev.get('single'):
+        why='Sender authentication was missing, ambiguous or unsuccessful.'
+    elif refs and refs!={r['ref']}:
+        why='Conflicting request references.'
+    elif domain!=registered:
+        why='Alternate sender did not qualify for automatic handling.'
+    elif entry.get('processing')!='autonomous' and entry.get('candidate') in ('done','no_record'):
+        why='Assisted mode leaves final outcomes for review.'
+    elif not refs and not ev.get('thread'):
+        why='No matching request reference or original thread.'
+    else:
+        why='The wording, request state or existing holds did not allow automatic handling.'
+    return dict(original=original,mode=entry['processing'],before=prior,after=r['state'],result=kind,reason=why,
+                sender=bool(ev.get('aligned') and ev.get('single')),thread=bool(ev.get('thread')),
+                reference='matched' if refs=={r['ref']} else 'conflict' if refs else 'absent')

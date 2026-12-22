@@ -84,7 +84,7 @@ def inspect(s, r):
                 classification = 'partial'
         except (KeyError,TypeError,ValueError):
             classification = 'unavailable'
-    if entry.get('routine')=='received':
+    if entry.get('routine') in ('received','progress'):
         classification='received'
     elif entry.get('routine')=='away':
         classification='out_of_office'
@@ -129,6 +129,8 @@ def process(s,r,entry,result):
     if (r['state'] not in WAITING or s.get('gmail_uncertain') or processing.level(s)=='manual'
             or result['kind'] not in ('stranger','unconfirmed','unclear')):
         return
+    if entry.get('step') or entry.get('delivery_notice'):
+        return
     info=inspect(s,r)
     kind=info['classification']
     routine=processing.regular(s,r,entry,info)
@@ -139,12 +141,13 @@ def process(s,r,entry,result):
         return
     direct=(entry.get('candidate')==kind and info['reference'] and info['domain']==info['registered']
             and info['evidence'].get('aligned') and not entry.get('html'))
-    if (processing.level(s)=='autonomous' and (info['strong'] or direct) and kind in FINAL and not b.reasons(s,r)
+    threaded=kind in FINAL and processing.threaded_final(s,r,entry,info)
+    if (processing.level(s)=='autonomous' and (info['strong'] or direct or threaded) and kind in FINAL and not b.reasons(s,r)
             and r.get('via')!='form' and not r.get('answers')
             and r.get('sent_at') and not any(x['ref']==r['ref'] for x in s.get('mail',[]))):
         apply(s,r,kind,'Automatic sender check passed')
         processing.log(s,r,'Python · '+kind.replace('_',' '))
-        entry.update(kind=kind,verified_alternate=info['strong'])
+        entry.update(kind=kind,verified_alternate=info['strong'],thread_final=threaded)
         result.update(kind=kind,meaning=replies.MEANING[kind])
 
 

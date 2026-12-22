@@ -43,7 +43,7 @@ function overview(){
  }).filter(x=>x.n);
  const ring=groups.length?'conic-gradient('+groups.map(x=>x.color+' '+x.start+'% '+x.end+'%').join(',')+')':'var(--rule)';
  return `<div class="stats">${metrics.map(([label,val,hint,cmd,icon])=>`<button class="stat" data-c="${['Review','Automation'].includes(cmd)?'nav':'metric'}" data-v="${cmd}"><span><i>${glyph(icon)}</i>${label}</span><strong>${val}</strong><small>${hint}</small></button>`).join('')}</div>
- <div class="board">
+ ${attention()}<div class="board">
  <section class="card"><div class="spread"><h2>Campaign progress</h2>${btn('Analytics →','nav','Analytics','link')}</div>
  <div class="distribution"><div class="ring" style="background:${ring}"><div><strong>${data.items.length}</strong>Requests</div></div>
  <div class="legend">${groups.map(x=>`<button data-c="metric" data-v="${x.g}"><i class="dot" style="background:${x.color}"></i>${x.g}<b>${x.n}</b></button>`).join('')||'<p>No requests yet.</p>'}</div></div></section>
@@ -67,6 +67,52 @@ function switchPane(scope,key){
  document.querySelectorAll('[data-scope="'+scope+'"]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.panel===key)));
  document.querySelectorAll('[data-pane^="'+scope+'-"]').forEach(p=>p.hidden=p.dataset.pane!==scope+'-'+key)
 }
+function followup(r,name){
+ const today=data.analytics.today;
+ if(name==='External steps')return !!r.externalStep&&!r.stepRecorded;
+ if(!r.sent||!['sent','acknowledged'].includes(r.state))return false;
+ if(name==='No reply recorded')return r.state==='sent'&&!r.first&&!r.thread.count&&!r.review.length&&!r.held;
+ if(!r.due)return false;
+ if(name==='Overdue')return r.due<today;
+ return name==='Due within 7 days'&&r.due>=today&&dayAt(r.due)-dayAt(today)<=604800000
+}
+const followNames=['External steps','Overdue','Due within 7 days','No reply recorded'];
+function attention(){
+ return `<section class="card attention"><div class="spread"><h2>Follow-up</h2>${btn('Calendar →','nav','Analytics','link')}</div>
+ <div class="followGrid">${followNames.map(name=>btn('<b>'+data.items.filter(r=>followup(r,name)).length+'</b> '+name,'follow',name)).join('')}</div>
+ <small>Lists can overlap. Deadlines use London dates. No reply recorded excludes requests on hold.</small></section>`
+}
+function audit(m){
+ const x=m.decision;
+ if(!x)return '';
+ return `<details class="audit"><summary>Why Unlisted took this action</summary>
+ <p>${esc(x.reason)}</p>
+ <dl><dt>Processing at arrival</dt><dd>${esc(x.mode)}</dd>
+ <dt>Python result</dt><dd>${esc(x.original)} → ${esc(x.result)}</dd>
+ <dt>Request at arrival</dt><dd>${esc(x.before)} → ${esc(x.after)}</dd>
+ <dt>Sender authentication</dt><dd>${x.sender?'Passed':'Not confirmed'}</dd>
+ <dt>Original thread</dt><dd>${x.thread?'Matched':'Not matched'}</dd>
+ <dt>Request reference</dt><dd>${esc(x.reference)}</dd></dl></details>`
+}
+function currentDecision(d,r){
+ const latest=d.incoming.at(-1);
+ const why=latest?.decision;
+ const step=r.externalStep;
+ if(!latest&&!d.holds?.length&&!step&&!d.analysis)return '';
+ return `<section class="decision">
+ ${step?`<div class="spread"><b>${step==='verified'?'Check verification':'Check form'} · ${r.stepRecorded?'Recorded':'Needs checking'}</b>${btn('View actions →','steps','','link')}</div>
+ <p>Verify the sender and destination independently. Unlisted never follows confirmation links or submits forms.</p>`:''}
+ ${why?'<b>At arrival · '+esc(why.mode)+'</b><p>'+esc(why.reason)+'</p>':latest?'<p>No saved decision for this message. Check the original and history.</p>':''}
+ ${d.aiReceipt?'<p>Python accepted an authenticated high-confidence AI receipt label. The deadline was kept.</p>':d.analysis?'<p>AI analysis is shown below. Its label alone does not settle this request.</p>':''}
+ ${d.holds?.length?'<p>Current flags · '+esc(d.holds.join(', ').replaceAll('_',' '))+'</p>':''}
+ </section>`
+}
+const refusalInstructions={
+ 'Location restriction':'Ask whether they searched for matching records despite the location restriction. If they hold none, ask them to confirm. Do not assert jurisdiction.',
+ 'Legal retention':'Ask which categories they must retain, the stated basis and retention period, and whether they can erase the rest.',
+ 'Other refusal':'Ask for the specific reason for declining and the available alternative for removal or suppression. Keep it brief and neutral.'
+};
+
 function table(rows,dir){
  let headers=dir?['Broker','Contact','Campaign','']:['Broker','Status','Sent','Due',''];
  return `<div class="line labels ${dir?'dir':''}">${headers.map(h=>'<span>'+h+'</span>').join('')}</div>`+(rows.map(r=>dir?
@@ -76,6 +122,7 @@ function table(rows,dir){
 function list(){
  const dir=section==='Directory',items=(dir?data.brokers:data.items).filter(r=>{
  if(!(r.name||r.broker).toLowerCase().includes(query.toLowerCase())&&!(r.ref||'').includes(query.toLowerCase()))return false;
+ if(!dir&&followNames.includes(filter))return followup(r,filter);
  if(dir)return filter==='All'||(filter==='Excluded'?r.excluded:!r.excluded);
  return section==='Review'?r.review.length:filter==='All'||(filter==='Sent'?r.originally_sent:group(r)===filter)
  });
@@ -102,7 +149,7 @@ function render(){
  else if(section==='Outbox'){id('content').innerHTML='<p>Checking queue…</p>';loadPlan().catch(e=>note(e.message))}
  else if(section==='Settings')id('content').innerHTML=settings();
  else{
- const choices=section==='Directory'?['All','Listed','Excluded']:['All','Sent','Waiting','Needs review','Deletion reported','No record','Draft','Other'];
+ const choices=section==='Directory'?['All','Listed','Excluded']:['All','Sent','Waiting','Needs review','Deletion reported','No record','Draft','Other',...followNames];
  id('content').innerHTML=`<div class="card table"><div class="spread"><input id="search" type="search" aria-label="Search" placeholder="Search name or reference" value="${esc(query)}">${section==='Review'?'Check replies before acting':`<select id="filter" aria-label="Filter">${choices.map(x=>`<option ${x===filter?'selected':''}>${x}</option>`).join('')}</select>`}</div><div id="list"></div></div>`;
  id('search').oninput=e=>{query=e.target.value;page=0;list()};if(id('filter'))id('filter').onchange=e=>{filter=e.target.value;page=0;list()};list()
  }
@@ -373,7 +420,7 @@ function downloadCSV(){
  link.download='unlisted-'+data.analytics.today+'.csv';link.click();setTimeout(()=>URL.revokeObjectURL(link.href),30000)
 }
 function releases(){
- const u=data.updates||{current:'0.18.0'};
+ const u=data.updates||{current:'0.19.0'};
  return `<div class="card"><div class="spread"><h2>Software updates</h2><span class="pill">Installed v${esc(u.current)}</span></div>
  <p>${u.failed?'Check failed. Try again later. ':''}${u.available?'Update available · v'+esc(u.latest):u.latest&&!u.failed?'Up to date':!u.checked?'No checks yet':''} ${u.checked?' · '+esc(stamp(u.checked)):''}</p>
  <div class="flex">${btn('Check now','checkRelease')}${btn(u.automatic?'Disable daily checks':'Enable daily checks','watchRelease',u.automatic?'off':'on')}<a style="color:var(--accent)" href="https://github.com/erbmur/unlisted-app/releases/latest" target="_blank" rel="noreferrer">View release ↗</a></div>
@@ -418,7 +465,7 @@ function settings(){
  ${data.preview?field('password','App password (leave blank to retest)','','password','autocomplete="new-password"')+'<p>Uses SMTP and IMAP login only. Stores the key on this host after success. Use HTTPS or an SSH tunnel.</p><button>Test and save</button>':btn('Check inbox','sync')}</form></div></div>
  `;
  const system=`<div class="pair"><div class="card"><h2>Snapshots</h2><p>Local records, including correspondence. Credentials are separate.</p>${btn('Create snapshot','backup')}${data.backups.map(x=>`<div class="event spread"><small>${esc(x)}</small>${data.preview?btn('Restore','restore',x):''}</div>`).join('')}</div>
- <div class="card"><h2>System</h2><p>Unlisted 0.18.0 · Read-only MCP and report key</p><code>SHA-256 · ${esc(data.fingerprint)}</code><div class="flex actions">${btn('Rotate key','rotate')}${btn('Refresh directory','refresh')}</div><p>Refreshing the registry may change brokers and draft recipients.</p></div></div>
+ <div class="card"><h2>System</h2><p>Unlisted 0.19.0 · Read-only MCP and report key</p><code>SHA-256 · ${esc(data.fingerprint)}</code><div class="flex actions">${btn('Rotate key','rotate')}${btn('Refresh directory','refresh')}</div><p>Refreshing the registry may change brokers and draft recipients.</p></div></div>
  <div class="card"><h2>Mailbox jobs</h2>${data.jobs.length?data.jobs.map(x=>'<details><summary>'+esc(stamp(x.started)+' • '+x.stage)+'</summary><pre>'+esc(JSON.stringify(x,null,2))+'</pre></details>').join(''):'No jobs recorded in this instance.'}</div>`;
  return panelSet('Settings',[
   ['profile','Profile & Gmail',profile+account],
@@ -496,6 +543,7 @@ async function editAction(c){
   const result=await api('/api/action',{op:'editPreview',...base,body:text});
   if(!body.isConnected||body.value!==text)return;
   id('editExcerpt').value=result.excerpt;
+  if(!id('editInstructions').value&&refusalInstructions[x.kind])id('editInstructions').value=refusalInstructions[x.kind];
   id('rewriteReview').hidden=false;id('rewriteResult').hidden=true;
   id('editExcerpt').focus();return
  }
@@ -525,6 +573,7 @@ function advice(r){
  if(r.review.includes('new_reply_after_completion'))return ['Review','New reply after completion. Housekeeping is blocked until you check it. Closing the review keeps the previous outcome.'];
  const flags=r.review;
  if(flags.includes('uncertain_delivery'))return ['Delivery uncertain','Check the exact reference in Gmail Sent before retrying. Delivery is blocked.'];
+ if(r.externalStep==='verified'&&!r.stepRecorded)return ['Check verification','Check the original message and verify the sender independently. Record completed steps under Actions.'];
  if(flags.includes('unconfirmed')||flags.includes('stranger'))return ['Verify sender','The match could not be confirmed. Compare the sender and reference in Gmail before acting.'];
  if(flags.includes('bounced')||r.state==='bounced')return ['Delivery failed','Check the original delivery report and the broker’s current contact details.'];
  if(flags.includes('id_wall')||r.state==='id_wall')return ['Identity check','Review the identification request independently before providing documents.'];
@@ -537,7 +586,7 @@ let inboxTab='Active';
 const inTab=(r,t)=>r.thread.count&&(t==='All'||(t==='Action required'?r.review.length:t==='Completed'?(!r.review.length&&['done','no_record'].includes(r.state)):(r.review.length||!['done','no_record'].includes(r.state))));
 function mailbox(){
  const inbox=section==='Inbox';
- const choices=inbox?['All','Unread','Needs review','AI suggestions','AI labelled','AI failed']:['All','Check form','Verify sender','Delivery failed','Delivery uncertain','Review draft','Identity check','Check address','Review','Review cleared'];
+ const choices=inbox?['All','Unread','Needs review','AI suggestions','AI labelled','AI failed']:['All','Check verification','Check form','Verify sender','Delivery failed','Delivery uncertain','Review draft','Identity check','Check address','Review','Review cleared'];
  const label=inbox?'Matched conversations':'Manual reviews';
  const help=inbox?'Up to ten incoming messages per request. Read status is local to Unlisted. Dates show when messages were saved.':'Open a request to check the evidence and add a private note. Clearing a review does not close a request.';
  id('content').innerHTML='<div class="card table mail"><div class="spread"><div><h2>'+label+'</h2><p>'+help+'</p></div>'+
@@ -574,7 +623,7 @@ function timeline(d,r){
  const newest=all.find(m=>m.fromBroker);
  return '<div class="conversation">'+all.map(m=>{
   const label=m.fromBroker?'Incoming'+(m.kind?' · '+m.kind.replaceAll('_',' '):''):m.bounced?'Failed submission':m.imported?'Saved draft copy':'Submitted to Gmail';
-  return '<details class="'+(m.fromBroker?'incoming':'outgoing')+'" '+(m===newest?'open':'')+'><summary>'+esc(label)+'<small>'+esc(stamp(when(m)))+'</small></summary><p>'+esc(m.fromBroker?m.sender:m.to)+'</p><b>'+esc(m.subject)+'</b><pre>'+esc(m.body||'No text available')+'</pre>'+(m.truncated?'<p>Excerpt only. Read the full message in Gmail.</p>':'')+'</details>'
+  return '<details class="'+(m.fromBroker?'incoming':'outgoing')+'" '+(m===newest?'open':'')+'><summary>'+esc(label)+'<small>'+esc(stamp(when(m)))+'</small></summary><p>'+esc(m.fromBroker?m.sender:m.to)+'</p><b>'+esc(m.subject)+'</b><pre>'+esc(m.body||'No text available')+'</pre>'+audit(m)+(m.truncated?'<p>Excerpt only. Read the full message in Gmail.</p>':'')+'</details>'
  }).join('')+'</div>'+(!d.sent.length?letter(d,'Stored request text · original email unavailable'):'')+(!newest?'<p>No incoming message text stored. Check Gmail using the request reference.</p>':'')
 }
 const outcomeNames={done:'Deletion reported',no_record:'No records held',received:'Acknowledgement received',waiting:'Awaiting further response',ignore:'Ignore response',replay:'Trust this reply and reprocess',remember:'Trust domain and reprocess',forget:'Forget domain'};
@@ -632,7 +681,7 @@ async function openRow(ref){
  (blocked?'':(r.review.length?btn('Close review','resolve',ref):r.resolved?btn('Reopen review','reopen',ref):'')+(r.state==='form'?btn('Record form submission','form',ref):''))+btn('Broker details','broker',r.key)+'</div>'+
  panelSet('Request',[['conversation','Conversation',
 
- '<p>Newest first · London time</p>'+timeline(d,r)+aiPanel(d,ref)+(queued?'<h3>Outbox</h3>'+queued:'')],
+ currentDecision(d,r)+'<p>Newest first · London time</p>'+timeline(d,r)+aiPanel(d,ref)+(queued?'<h3>Outbox</h3>'+queued:'')],
  ['outcome','Actions',
  '<div id="stepPanel" data-ref="'+esc(ref)+'">'+stepPanel(d,r,blocked)+'</div>'+
  outcomePanel(d,r,blocked)+contactPanel(r.key,d.contact,d,ref)+
@@ -707,7 +756,7 @@ document.addEventListener('click',e=>{
    (v==='verified'?'Did the broker confirm your email verification succeeded?':'Did you submit the removal form?')+' This only records the step. Nothing will be sent.';
   if(!confirm(prompt))return;
   await api('/api/action',{op:c,ref,kind:v,ticket,revision:openedRevision});
-  return openRow(ref)
+  await refresh();await openRow(ref);switchPane('Request','outcome');return
  }
  if(c==='outcome'){
   const {ref,check,domain}=a.dataset;
@@ -764,6 +813,8 @@ document.addEventListener('click',e=>{
  }
  if(c==='bucket'){inboxTab=v;filter='All';page=0;query='';return mailbox()}
  if(c==='nav'){if(v==='Outbox')panels.Outbox='queue';if(v==='Automation'&&a.closest('#banner,.stats'))panels.Automation='schedule';return go(v)}
+ if(c==='follow')return go('Requests',v);
+ if(c==='steps'){const form=id('detail').querySelector('[data-c=form]');if(form){form.focus();return}switchPane('Request','outcome');id('stepPanel').scrollIntoView({block:'nearest'});return}
  if(c==='metric')return go('Requests',v);
  if(c==='page'){page+=Number(v);return section==='Inbox'||section==='Review'?mailRows():list()}
  if(c==='open')return openRow(v);
@@ -809,7 +860,7 @@ function processingPanel(){
  return `<form class="card" data-op="processing"><h2>Reply processing</h2>
  <label>Campaign decisions<select name="level">${['manual','assisted','autonomous'].map((v,i)=>`<option value="${v}" ${v===mode?'selected':''}>${['Manual · review incoming replies','Assisted · handle routine receipts','Autonomous · also settle verified outcomes'][i]}</option>`).join('')}</select></label>
  <p>Assisted keeps the original deadline for authenticated receipts, progress reports and out-of-office replies. Autonomous also closes clear, verified deletion and no-record reports. Bounces remain delivery events.</p>
- <p>AI is optional. Automatic AI labels can acknowledge a verified, ambiguous reply in Autonomous mode. Outgoing AI replies have separate permissions under AI replies.</p>
+ <p>In Autonomous mode an exact, plain-text final reply can qualify after a subject change when sender authentication, a unique broker domain and the original message ID match. Check the saved decision inside each new message.</p><p>AI is optional. Automatic AI labels can acknowledge a verified, ambiguous reply in Autonomous mode. Outgoing AI replies have separate permissions under AI replies.</p>
  ${refs.length?`<h3>Previously acknowledged</h3><p>These requests still have an old receipt hold. Restore scheduled reminders only for requests you verified. Overdue reminders may be sent at the next enabled dispatch.</p>
  ${refs.map(ref=>btn(data.items.find(x=>x.ref===ref)?.broker||ref,'open',ref)).join(' ')}
  <label><input type="checkbox" name="recover" value="${esc(data.recoverKey)}"> Restore reminder eligibility for these ${refs.length} requests</label>`:''}

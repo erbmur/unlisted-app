@@ -119,6 +119,14 @@ def dashboard(s):
         item=local_ai.current(analyses,row['ref'],r)
         if item:
             row['aiLabel']={k:item.get(k) for k in ('category','status','confidence')}
+        latest=(r.get('desk_in') or [{}])[-1]
+        hint=latest.get('step') or (processing.step_hint(latest) if latest else '')
+        if hint and r['state'] not in ('done','no_record') and not latest.get('ignored'):
+            row['externalStep']=hint
+            step=r.get('desk_steps',{}).get(hint,{})
+            message=latest.get('raw_hash')
+            row['stepRecorded']=bool(message and (step.get('message')==message or
+                (hint=='submitted' and r.get('desk_form_message')==message)))
         row.update(held=bool(b.reasons(s,r)),thread=threads.summary(r),key=r['broker'],history=r.get('log',[]),resolved=bool(b.reasons(s,r) and not row['review']))
     skip=set(s.get('skip',[]))
     directory=sorted([dict(key=k,name=v['name'],contact=contacts.view(v),email=bool(v.get('email')),excluded=k in skip) for k,v in s['brokers'].items()],key=lambda x:x['name'].lower())
@@ -339,7 +347,7 @@ def action(d):
                 return dict(message=message)
             if op=='detail':
                 info=outcomes.inspect(s,r)
-                return dict(aiTask=routing.detect(local_ai.preview(s,r)),versions=r.get("reply_versions",[]),contact=contacts.view(broker),suggestedContact=contacts.suggestion(s,r,local_ai.current(local_ai.results(),ref,r)),steps=r.get('desk_steps',{}),ticket=r.get('their_ref'),held=bool(b.reasons(s,r)),senderCheck=info,check=b.digest(info),analysis=local_ai.current(local_ai.results(),ref,r),excerpt=local_ai.preview(s,r) if local_ai.config() else '',suggestion=r.get('desk_suggestion'),stale=r.get('desk_suggestion',{}).get('source')!=local_ai.source(r),revision=threads.revision(r,queue),notes=r.get('desk_notes',[]),
+                return dict(aiReceipt=bool(r.get('desk_receipt_ai') and r['desk_receipt_ai']==local_ai.source(r)),holds=b.reasons(s,r),aiTask=routing.detect(local_ai.preview(s,r)),versions=r.get("reply_versions",[]),contact=contacts.view(broker),suggestedContact=contacts.suggestion(s,r,local_ai.current(local_ai.results(),ref,r)),steps=r.get('desk_steps',{}),ticket=r.get('their_ref'),held=bool(b.reasons(s,r)),senderCheck=info,check=b.digest(info),analysis=local_ai.current(local_ai.results(),ref,r),excerpt=local_ai.preview(s,r) if local_ai.config() else '',suggestion=r.get('desk_suggestion'),stale=r.get('desk_suggestion',{}).get('source')!=local_ai.source(r),revision=threads.revision(r,queue),notes=r.get('desk_notes',[]),
                             review=b.review(s,r),state=r['state'],history=r.get('log',[]),
                             resolved=bool(b.reasons(s,r) and not b.review(s,r)),subject=r.get('subject'),body=r.get('body'),sent=r.get('desk_out',[]),
                             incoming=r.get('desk_in',[]),url=addresses.form_url(broker),to=broker.get('email'),
@@ -354,6 +362,7 @@ def action(d):
             if op=='form':
                 ensure(r['state']=='form','No open form')
                 tracker.mark_sent(s,[ref])
+                r['desk_form_message']=(r.get('desk_in') or [{}])[-1].get('raw_hash')
                 label='Form recorded as submitted'
             elif op=='resolve':
                 if r.get('late_reply'):

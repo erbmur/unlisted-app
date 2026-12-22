@@ -49,13 +49,14 @@ def run(s,key,minute,live,manual=None):
         result=upstream(state,ref,text)
         editor.tailor(state,row,words,result)
         return result
+    pending_reviews=set()
     def capture(*args,**kwargs):
-        closed={k:r['state'] for k,r in s['requests'].items() if r['state'] in housekeeping.FINAL}
+        previous={k:r['state'] for k,r in s['requests'].items()}
         result=original(*args,**kwargs)
         if result and result.get('ref') in s['requests']:
             r=s['requests'][result['ref']]
             correspondence.cancel(s,r['ref'],'new incoming message')
-            if result['ref'] in closed:
+            if previous.get(result['ref']) in housekeeping.FINAL:
                 r['late_reply']=True
                 r.pop('desk_resolved',None)
             r.pop('desk_approval',None)
@@ -74,13 +75,20 @@ def run(s,key,minute,live,manual=None):
                 entry['html']=bool(part and part.get_content_subtype()=='html')
                 entry['truncated'] |= len(str(msg.get('from','')))>300 or len(str(msg.get('subject','')))>300
                 entry['evidence']=outcomes.headers(msg,r)
+                entry['multipart']=msg.is_multipart()
+                entry['delivery_notice']=args[6]=='bounce' or any(x.get_content_type()=='message/delivery-status' for x in msg.walk())
+                original_kind=entry['kind']
                 if result.get('candidate'):
                     entry['candidate']=result['candidate']
+                entry['step']=processing.step_hint(entry)
                 if (r['state'] in outcomes.WAITING and entry['kind'] in ('stranger','unconfirmed','unclear')
                         and contacts.candidate(body)):
                     entry['kind']=result['kind']='redirect'
+                elif r['ref'] in pending_reviews:
+                    entry['batch_hold']=True
                 else:
                     outcomes.process(s,r,entry,result)
+                entry['decision']=processing.explain(s,r,entry,original_kind,previous.get(r['ref']))
                 if entry['kind']=='redirect' or (entry['kind']=='refused' and local_ai.config().get('routes')):
                     local_ai.mark(entry)
                 if entry['kind'] in ('unclear','unconfirmed','stranger','unknown'):
@@ -88,6 +96,8 @@ def run(s,key,minute,live,manual=None):
                         local_ai.mark(entry)
             except Exception:
                 r.pop('desk_resolved',None)
+            if result.get('kind') not in ('received','done','no_record'):
+                pending_reviews.add(r['ref'])
         return result
     with patch.object(inbound,'read_message',capture), patch.object(inbound.replies,'read_reply',gated):
         events=inbound.inbox(s,password=key,missing=missing,connect=CheckedInbox)

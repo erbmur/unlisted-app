@@ -31,6 +31,8 @@ for i,r in enumerate(items):
     if last:
         d['senderCheck']=dict(domain='example.org',registered='example.org',domains=[],website=False,reference=False,classification=last['kind'])
     r['thread']=dict(count=len(d['incoming']),unread=sum(not m.get('read_local') for m in d['incoming']),last=last.get('recorded_at',last.get('date','')),subject=last.get('subject',''),sender=last.get('sender',''),notes=len(d.get('notes',[])))
+items[0].update(externalStep='submitted',stepRecorded=False)
+sample['details'][items[0]['ref']]['incoming'][0]['decision']=dict(original='use_form',result='use_form',mode='assisted',before='sent',after='form',sender=True,reference='matched',thread=True,reason='Possible verification or form step. Check the original before acting.')
 from app.insights import summary
 from datetime import date
 for row in items:

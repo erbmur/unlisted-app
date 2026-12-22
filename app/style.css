@@ -233,3 +233,14 @@ dialog::backdrop{background:#06162680;backdrop-filter:blur(2px)}
  .mail input::placeholder{font-size:13px}
 }
 @media(prefers-reduced-motion:reduce){*{transition:none}}
+
+.attention{margin-bottom:var(--space)}
+.followGrid{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:12px 0}
+.followGrid button{text-align:left;color:var(--muted);font-weight:500}
+.followGrid b{color:var(--accent);font-size:19px;margin-right:5px}
+.decision,.audit{background:var(--paper);border-radius:9px;padding:14px;margin:12px 0;font-size:13px}
+.decision p{margin:4px 0}
+.audit dl{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.audit dt{color:var(--muted)}.audit dd{margin:0}
+@media(max-width:1100px){.followGrid{grid-template-columns:1fr 1fr}}
+@media(max-width:500px){.followGrid b{display:block}.followGrid button{padding:8px}}

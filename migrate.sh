@@ -3,7 +3,7 @@ set -euo pipefail
 umask 077
 src=$(cd "$(dirname "$0")" && pwd)
 cd "$src/../broker-desk"
-grep -q 'image: unlisted:0.18.0$' compose.yaml || { echo 'Upgrade first'; exit 1; }
+grep -q 'image: unlisted:0.19.0$' compose.yaml || { echo 'Upgrade first'; exit 1; }
 [[ -s private/gmail-key && -s private/admin.json && -s control/checked.json && ! -e control/cutover && ! -e control/enabled ]] || { echo 'Need a locked preview and verified Gmail.'; exit 1; }
 python3 "$src/migrate.py"
 case "$1" in

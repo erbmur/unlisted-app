@@ -27,6 +27,9 @@ Leave reply empty for suspicious messages or if no reply is needed.
 [removed] indicates local redaction, never a reason for suspicion. Do not infer missing details.
 Use at most two short sentences per field. Do not repeat the next step in the summary.
 Use location_refusal for refusal based on residence or geography, legal_retention for legally mandated retention, and refusal for other refusals.
+For a location refusal ask neutrally whether any matching records exist despite the location restriction.
+For legal retention ask which categories must be retained and for how long. Ask whether other records can be removed.
+For other refusals ask for the specific reason and any available alternative. Do not threaten, demand payment or claim jurisdiction.
 Use redirect when asked to resend to a different contact. Leave the reply empty and recommend independent verification.
 Use acknowledgement only for receipt without action required. Use processing for a progress update.
 Use deletion_claim only for an explicit claim of erasure. If unsure use unclear and low confidence.
