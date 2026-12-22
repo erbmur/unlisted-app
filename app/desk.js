@@ -103,7 +103,7 @@ async function findModels(){
   if(models.length)pick.focus()
  }catch(e){status.textContent=e.message}
 }
-const aiName=k=>({acknowledgement:'Receipt acknowledged',processing:'Processing',form:'Form requested',identity_check:'Identity check',advertising_opt_out:'Advertising opt-out',deletion_claim:'Erasure claimed',no_record:'No record claimed',refusal:'Refusal',suspicious:'Suspicious',unclear:'Unclear'}[k]||'Unclear');
+const aiName=k=>({redirect:'Address change',acknowledgement:'Receipt acknowledged',processing:'Processing',form:'Form requested',identity_check:'Identity check',advertising_opt_out:'Advertising opt-out',deletion_claim:'Erasure claimed',no_record:'No record claimed',refusal:'Refusal',suspicious:'Suspicious',unclear:'Unclear'}[k]||'Unclear');
 const aiFormat=t=>esc(t).replace(/\*\*([^*\n]+)\*\*/g,'<strong>$1</strong>').replace(/^[-*] /gm,'• ').replace(/\n/g,'<br>');
 function interpretation(a,ref){
  if(!a)return '';
@@ -221,7 +221,7 @@ function downloadCSV(){
  link.download='unlisted-'+data.analytics.today+'.csv';link.click();setTimeout(()=>URL.revokeObjectURL(link.href),30000)
 }
 function releases(){
- const u=data.updates||{current:'0.13.0'};
+ const u=data.updates||{current:'0.14.0'};
  return `<div class="card"><div class="spread"><h2>Software updates</h2><span class="pill">Installed v${esc(u.current)}</span></div>
  <p>${u.failed?'Check failed. Try again later. ':''}${u.available?'Update available · v'+esc(u.latest):u.latest&&!u.failed?'Up to date':!u.checked?'No checks yet':''} ${u.checked?' · '+esc(stamp(u.checked)):''}</p>
  <div class="flex">${btn('Check now','checkRelease')}${btn(u.automatic?'Disable daily checks':'Enable daily checks','watchRelease',u.automatic?'off':'on')}<a style="color:var(--accent)" href="https://github.com/erbmur/unlisted-app/releases/latest" target="_blank" rel="noreferrer">View release ↗</a></div>
@@ -264,13 +264,29 @@ function settings(){
  <form data-op="gmail" class="card" style="margin-top:16px"><h2>Gmail</h2><p>${data.connection?'Last verified '+esc(stamp(data.connection.date)):data.gmail?'Key stored • Test needed':'No key configured'}</p>
  ${data.preview?field('password','App password (leave blank to retest)','','password','autocomplete="new-password"')+'<p>Uses SMTP and IMAP login only. Stores the key on this host after success. Use HTTPS or an SSH tunnel.</p><button>Test and save</button>':btn('Check inbox','sync')}</form></div></div>
  <div class="pair"><div class="card"><h2>Snapshots</h2><p>Local records, including correspondence. Credentials are separate.</p>${btn('Create snapshot','backup')}${data.backups.map(x=>`<div class="event spread"><small>${esc(x)}</small>${data.preview?btn('Restore','restore',x):''}</div>`).join('')}</div>
- <div class="card"><h2>System</h2><p>Unlisted 0.13.0 · Read-only MCP and report key</p><code>SHA-256 · ${esc(data.fingerprint)}</code><div class="flex actions">${btn('Rotate key','rotate')}${btn('Refresh directory','refresh')}</div><p>Refreshing the registry may change brokers and draft recipients.</p></div></div>
+ <div class="card"><h2>System</h2><p>Unlisted 0.14.0 · Read-only MCP and report key</p><code>SHA-256 · ${esc(data.fingerprint)}</code><div class="flex actions">${btn('Rotate key','rotate')}${btn('Refresh directory','refresh')}</div><p>Refreshing the registry may change brokers and draft recipients.</p></div></div>
  ${releases()}${aiSettings()}${notifications()}<div class="card"><h2>Mailbox jobs</h2>${data.jobs.length?data.jobs.map(x=>'<details><summary>'+esc(stamp(x.started)+' • '+x.stage)+'</summary><pre>'+esc(JSON.stringify(x,null,2))+'</pre></details>').join(''):'No jobs recorded in this instance.'}</div>`
 }
 function show(html){id('detail').innerHTML=html;if(!id('modal').open)id('modal').showModal();id('modal').scrollTop=0}
+function contactPanel(key,info,d=null,ref=''){
+ if(!info||sample)return '';
+ const suggested=d?.suggestedContact||'',target=suggested||info.active;
+ const canQueue=d&&['draft','sent','acknowledged'].includes(d.state)&&d.sent.some(m=>m.label==='request'&&!m.bounced);
+ return `<details class="event" id="contacts" data-key="${esc(key)}" data-stamp="${esc(info.stamp)}" data-ref="${esc(ref)}" ${suggested||d?.review?.includes('redirect')?'open':''}>
+ <summary>Contact management${info.custom?' · Custom address':''}</summary>
+ <p>Registry email · ${esc(info.registry||'None listed')}<br>Active email · ${esc(info.active||'None listed')}</p>
+ ${suggested?'<p>Suggested from the latest reply · <b>'+esc(suggested)+'</b></p>':''}
+ <p>Verify the address on the broker’s website. A saved address applies to pending and future mail and survives directory refreshes.</p>
+ <label>Custom email<input type="email" id="contactEmail" autocomplete="off" maxlength="254" value="${esc(target||'')}"></label>
+ ${data.preview?'Contact changes are locked in preview.':'<div class="flex actions">'+btn('Save address','contact','save')+
+ (canQueue?btn('Save and requeue','contact','requeue'):'')+
+ (info.custom?btn('Restore registry address','contact','restore'):'')+'</div>'}
+ ${canQueue?'<p>Requeue keeps the original letter and reference for the next eligible dispatch. Check Outbox after saving.</p>':''}
+ </details>`
+}
 function broker(key){
  const r=data.brokers.find(x=>x.key===key);
- show(`<small>Directory</small><h2>${esc(r.name)}</h2><p>${r.excluded?'Excluded from automatic sending':'Listed in the directory'}</p>${btn(r.excluded?'Include broker':'Exclude broker','exclude',key)}<h3 style="margin-top:22px">Linked requests</h3>${data.items.filter(x=>x.key===key).map(x=>btn(x.ref,'open',x.ref)).join(' ')||'None'}`)
+ show(`<small>Directory</small><h2>${esc(r.name)}</h2><p>${r.excluded?'Excluded from automatic sending':'Listed in the directory'}</p>${btn(r.excluded?'Include broker':'Exclude broker','exclude',key)}${contactPanel(key,r.contact)}<h3 style="margin-top:22px">Linked requests</h3>${data.items.filter(x=>x.key===key).map(x=>btn(x.ref,'open',x.ref)).join(' ')||'None'}`)
 }
 function letter(m,tag,extra=''){
  return `<details><summary>${esc(tag)}</summary><p>${esc(m.date||'')} ${esc(m.to||m.sender||'')}</p><b>${esc(m.subject)}</b><pre>${esc(m.body||'No body available')}</pre>${extra}</details>`
@@ -384,6 +400,7 @@ async function openRow(ref){
  (r.review.length?'<div class="guidance"><b>'+esc(title)+'</b><p>'+esc(tip)+'</p><small>'+esc(r.review.join(' · ').replaceAll('_',' '))+'</small></div>':'')+
  '<div class="flex actions">'+(d.incoming.length?btn(unread?'Mark read':'Mark unread',unread?'read':'unread',ref):'')+
  (blocked?'':(r.review.length?btn('Close review','resolve',ref):r.resolved?btn('Reopen review','reopen',ref):'')+(r.state==='form'?btn('Record form submission','form',ref):''))+btn('Broker details','broker',r.key)+'</div>'+
+ contactPanel(r.key,d.contact,d,ref)+
  (d.url?'<p>Directory website or policy page</p><code>'+esc(d.url)+'</code>':'')+
  '<h3>Conversation</h3><p>Newest saved messages first · All times are local to London.</p>'+timeline(d,r)+
  '<div id="stepPanel" data-ref="'+esc(ref)+'">'+stepPanel(d,r,blocked)+'</div>'+
@@ -501,6 +518,14 @@ document.addEventListener('click',e=>{
  if(c==='metric')return v==='Settings'?go(v):go('Requests',v);
  if(c==='page'){page+=Number(v);return section==='Inbox'||section==='Review'?mailRows():list()}
  if(c==='open')return openRow(v);
+ if(c==='contact'){
+   const {key,stamp,ref}=id('contacts').dataset,field=id('contactEmail'),address=field.value.trim();
+   if(v!=='restore'&&(!address||!field.checkValidity()))throw Error('Enter one valid email address.');
+   const target=v==='restore'?data.brokers.find(x=>x.key===key).contact.registry:address;
+   const warning=v==='requeue'?'Queue the original letter '+ref+' for the next eligible dispatch?':'This changes the destination for pending and future mail. It does not queue a resend.';
+   if(!confirm('Have you independently verified the destination?\n\n'+(target||'No email listed')+'\n\n'+warning))return;
+   return change('contact',{key,stamp,ref,address,revision:openedRevision,action:v})
+ }
  if(c==='broker')return broker(v);
  if(c==='exclude')return change(c,{key:v,excluded:!data.brokers.find(x=>x.key===v).excluded});
  if(c==='restore')return change(c,{name:v});

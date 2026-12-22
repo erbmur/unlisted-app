@@ -33,11 +33,11 @@ def reasons(s, r):
         return ['new_reply_after_completion'] if r.get('late_reply') else []
     if r['state'] not in ('draft','sent','acknowledged'):
         reasons.add(r['state'])
-    if r['state']=='draft' and r.get('sent_at'):
+    if r['state']=='draft' and r.get('sent_at') and not r.get('desk_requeue'):
         reasons.add('redirected')
     if r.get('via')=='form':
         reasons.add('form')
-    for line in r.get('log',[]):
+    for line in r.get('log',[])[r.get('desk_routed_log',0):]:
         m = re.search(r'  Reply: ([a-z_]+)\.',line)
         if m and m[1] not in ('received','done','no_record'):
             reasons.add(m[1])
@@ -90,6 +90,9 @@ def eligible(s,forecast=False):
             continue
         if permit(s,m):
             pass
+        elif m['label']=='request' and r['state']=='draft' and r.get('sent_at'):
+            if r.get('desk_requeue')!=digest(m) or b.get('desk_override')!=addr:
+                continue
         elif m['label']=='request' and r['state']=='draft' and not r.get('sent_at'):
             expected=tracker.write_letter(s['profile'],b,key,person.law_of(s),r['ref'],False)
             if (m['subject'],m['body'])!=expected:

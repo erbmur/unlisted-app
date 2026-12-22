@@ -22,6 +22,8 @@ class CheckedInbox(__import__('imaplib').IMAP4_SSL):
         return status,data
 
 
+import contacts
+
 def run(s,key,minute,live,manual=None):
     validate(s)
     missing=[]
@@ -35,6 +37,9 @@ def run(s,key,minute,live,manual=None):
             return dict(ref=ref,broker=state['brokers'][row['broker']]['name'],kind='unclear',answer=None,meaning='Review later reply')
         words=inbound.replies.without_our_words(text,inbound.replies.our_letters(state,row))
         kind=inbound.replies.classify(words,state.get('learned',()))
+        if kind=='moved' or (kind!='bounced' and contacts.candidate(words)):
+            return dict(ref=ref,broker=state['brokers'][row['broker']]['name'],kind='redirect',answer=None,
+                        meaning='Verify the suggested address before resending')
         if kind=='bounced':
             return upstream(state,ref,text)
         if (processing.level(state)=='manual' or kind in outcomes.CLEAR+('unclear',)):
@@ -69,7 +74,13 @@ def run(s,key,minute,live,manual=None):
                 entry['evidence']=outcomes.headers(msg,r)
                 if result.get('candidate'):
                     entry['candidate']=result['candidate']
-                outcomes.process(s,r,entry,result)
+                if (r['state'] in outcomes.WAITING and entry['kind'] in ('stranger','unconfirmed','unclear')
+                        and contacts.candidate(body)):
+                    entry['kind']=result['kind']='redirect'
+                else:
+                    outcomes.process(s,r,entry,result)
+                if entry['kind']=='redirect':
+                    local_ai.mark(entry)
                 if entry['kind'] in ('unclear','unconfirmed','stranger','unknown'):
                     if outcomes.inspect(s,r)['classification'] not in outcomes.CLEAR:
                         local_ai.mark(entry)
@@ -89,6 +100,7 @@ def run(s,key,minute,live,manual=None):
         r=s['requests'].get(event.get('ref'))
         kind=event.get('kind','unknown')
         if r:
+            r.pop('desk_requeue',None)
             r.pop('desk_approval',None)
             r.pop('desk_resolved',None)
             b.note(s,r['ref']+' • '+kind)

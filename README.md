@@ -11,7 +11,7 @@ Track personal data removal requests from one private dashboard. Preview the let
   <img alt="Dashboard showing eight fictional removal requests, two reviews and the remaining daily allowance" src="docs/light.png">
 </picture>
 
-Try it offline by downloading [Unlisted-Demo.html](https://github.com/erbmur/unlisted-app/releases/download/v0.13.0/Unlisted-Demo.html) and opening it in a browser. The demo uses fictional records and disables changes.
+Try it offline by downloading [Unlisted-Demo.html](https://github.com/erbmur/unlisted-app/releases/download/v0.14.0/Unlisted-Demo.html) and opening it in a browser. The demo uses fictional records and disables changes.
 
 ## What it does
 
@@ -115,7 +115,7 @@ Use an x86-64 Linux host with rootful Docker, Compose v2, Bash, curl and OpenSSL
 
 ```bash
 mkdir unlisted-service && cd unlisted-service
-release=https://github.com/erbmur/unlisted-app/releases/download/v0.13.0
+release=https://github.com/erbmur/unlisted-app/releases/download/v0.14.0
 curl -fsSLO "$release/compose.registry.yaml"
 curl -fsSLO "$release/install.sh"
 less install.sh
@@ -139,7 +139,7 @@ Back up your deployment first, pause sending and let current jobs finish. Keep t
 
 If switching from a v0.3.0 source build, download the new compose.registry.yaml asset into your existing deployment folder. Use `docker compose -f compose.registry.yaml --profile mail` in place of `docker compose --profile mail` below. Keep using that file for future operations. Check your port binding and any local customisations first.
 
-Set UNLISTED_VERSION in the deployment .env to the desired compatible tag, for example 0.13.0. Run as your Docker administrator.
+Set UNLISTED_VERSION in the deployment .env to the desired compatible tag, for example 0.14.0. Run as your Docker administrator.
 
 ```bash
 docker compose --profile mail pull
@@ -170,3 +170,16 @@ Only incoming messages for deletion reported or no record qualify. Unlisted chec
 Before archiving, the worker writes and checks a full original including attachments under data/originals, named by SHA-256. Treat these files as private, potentially untrusted mail. Include this directory in encrypted backups. JSON snapshots alone do not contain originals. Copies remain until removed separately. The dashboard retains up to ten saved messages per request and only those saved entries qualify.
 
 Optional Bin retention defaults to off. When enabled, only individual messages archived by this installation can move to Gmail Bin after the configured days (default 90). Gmail may permanently expire them. Unlisted never empties the Bin. Restoring a campaign cannot reverse Gmail changes. Check Activity for results.
+
+## Changing a privacy contact
+
+Open a request and expand **Contact management**, or use **Directory** to edit a broker.
+Verify any suggested email independently. Python extracts a single candidate from the latest saved reply.
+The optional model can flag a redirect but cannot supply or approve an address.
+
+- **Save address** sets a local override for pending and future mail. It survives a directory refresh.
+- **Save and requeue** approves the original sent letter and reference for a new destination. Check Outbox. Normal dispatch limits and holds apply. Another incoming message cancels this approval.
+- **Restore registry address** removes the override and revokes a pending redelivery approval.
+
+A previous delivery record is required for redelivery. An active follow-up, uncertain delivery,
+excluded broker or unrelated hold can block it. Saving a contact never calls Gmail.

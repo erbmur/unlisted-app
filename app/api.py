@@ -1,5 +1,5 @@
 """Single-admin web application and read-only MCP endpoint."""
-import os
+import os, contacts
 import secrets
 import threading
 from datetime import datetime
@@ -121,7 +121,7 @@ def dashboard(s):
             row['aiLabel']={k:item.get(k) for k in ('category','status','confidence')}
         row.update(held=bool(b.reasons(s,r)),thread=threads.summary(r),key=r['broker'],history=r.get('log',[]),resolved=bool(b.reasons(s,r) and not row['review']))
     skip=set(s.get('skip',[]))
-    directory=sorted([dict(key=k,name=v['name'],email=bool(v.get('email')),excluded=k in skip) for k,v in s['brokers'].items()],key=lambda x:x['name'].lower())
+    directory=sorted([dict(key=k,name=v['name'],contact=contacts.view(v),email=bool(v.get('email')),excluded=k in skip) for k,v in s['brokers'].items()],key=lambda x:x['name'].lower())
     recover=processing.recovery(s)
     return dict(replyPolicy=correspondence.public(s),housekeeping=housekeeping.panel(s),processing=processing.level(s),recover=recover,recoverKey=b.digest(recover),actions=s.get('desk_actions',[]),
                 ai=local_ai.config(),analytics=insights.campaign(s,rows),updates=updates.status(),notifications=alerts.public(),automation=automation.health(),stats=b.summary(s),items=rows,brokers=directory,profile=profile,config=b.config(),
@@ -282,8 +282,11 @@ def action(d):
         elif op=='refresh':
             ensure(not b.enabled(),'Pause automatic sending before refreshing')
             backup(s)
-            result=roster.load_brokers(s)
+            result=contacts.refresh(s)
             label='Directory refreshed • '+str(result['new'])+' added from '+result['from']
+        elif op=='contact':
+            ensure(not locked(),'Contact changes are locked during setup.')
+            label=contacts.change(s,d)
         elif op=='exclude':
             k=d['key']
             ensure(k in s['brokers'],'Unknown broker')
@@ -324,7 +327,7 @@ def action(d):
                 return dict(message=message)
             if op=='detail':
                 info=outcomes.inspect(s,r)
-                return dict(steps=r.get('desk_steps',{}),ticket=r.get('their_ref'),held=bool(b.reasons(s,r)),senderCheck=info,check=b.digest(info),analysis=local_ai.current(local_ai.results(),ref,r),excerpt=local_ai.preview(s,r) if local_ai.config() else '',suggestion=r.get('desk_suggestion'),stale=r.get('desk_suggestion',{}).get('source')!=local_ai.source(r),revision=threads.revision(r,queue),notes=r.get('desk_notes',[]),
+                return dict(contact=contacts.view(broker),suggestedContact=contacts.suggestion(s,r,local_ai.current(local_ai.results(),ref,r)),steps=r.get('desk_steps',{}),ticket=r.get('their_ref'),held=bool(b.reasons(s,r)),senderCheck=info,check=b.digest(info),analysis=local_ai.current(local_ai.results(),ref,r),excerpt=local_ai.preview(s,r) if local_ai.config() else '',suggestion=r.get('desk_suggestion'),stale=r.get('desk_suggestion',{}).get('source')!=local_ai.source(r),revision=threads.revision(r,queue),notes=r.get('desk_notes',[]),
                             review=b.review(s,r),state=r['state'],history=r.get('log',[]),
                             resolved=bool(b.reasons(s,r) and not b.review(s,r)),subject=r.get('subject'),body=r.get('body'),sent=r.get('desk_out',[]),
                             incoming=r.get('desk_in',[]),url=addresses.form_url(broker),to=broker.get('email'),

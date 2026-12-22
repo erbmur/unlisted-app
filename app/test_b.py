@@ -335,13 +335,13 @@ with tempfile.TemporaryDirectory() as temp, patch.dict(os.environ,FDB_HOME=temp,
     with patch.object(updates.httpx,'get') as get:
         updates.daily()
         get.assert_not_called()
-        get.return_value.json.return_value=dict(tag_name='v0.14.0')
+        get.return_value.json.return_value=dict(tag_name='v0.15.0')
         api.action(dict(op='watchRelease',ref='on'))
         updates.daily()
         updates.daily()
         get.assert_called_once()
         assert get.call_args.args==(updates.SOURCE,) and updates.status()['available']
-        get.return_value.json.return_value=dict(tag_name='v0.13.0')
+        get.return_value.json.return_value=dict(tag_name='v0.14.0')
         op('checkRelease')
         assert not updates.status()['available']
         get.side_effect=updates.httpx.ConnectError('offline')
@@ -517,6 +517,64 @@ with tempfile.TemporaryDirectory() as temp, patch.dict(os.environ,FDB_HOME=temp,
             result=jobs.run(state,'dummy',540,False)
             assert not result['accepted']
         return storage.load()
+    # Contact management regression
+    import contacts
+    original_state=copy.deepcopy(base)
+    orig=original_state['requests'][ref]
+    orig['desk_out']=[dict(to='privacy@example.org',subject=orig['subject'],body=orig['body'],label='request',date='2026-12-01')]
+    target='privacy.compliance@example.org'
+    redirect=('Thank you for contacting Example. You have reached the incorrect email address for removal requests. '
+              'All privacy inquiries should be directed to our Privacy Compliance Department at:\n'+target+
+              '\nKindly resend your request to the email address above.\n______ From: user@example.org')
+    state=arrive(text=redirect,state=original_state,sender='example.org')
+    detail=api.action(dict(op='detail',ref=ref))
+    assert detail['suggestedContact']==target and detail['contact']['active']=='privacy@example.org', detail['review']
+    assert 'redirect' in detail['review'] and not b.eligible(state)
+    assert not contacts.candidate(redirect.split('______')[0]+' or second@example.org')
+    cmd=dict(op='contact',key='demo',stamp=detail['contact']['stamp'],action='requeue',
+             address=target,ref=ref,revision=detail['revision'])
+    def denied(**changes):
+        try: api.action(cmd|changes)
+        except ValueError: return
+        raise AssertionError('Unsafe contact change')
+    denied(address='privacy@example.org')
+    denied(address='one@example.org\nBcc: two@example.org')
+    denied(revision='stale')
+    api.action(cmd)
+    denied()
+    state=storage.load()
+    msg=b.eligible(state)
+    assert len(msg)==1 and msg[0]['to']==target and msg[0]['ref']==ref and msg[0]['body']==orig['body']
+    for change in ('tamper','hold','limit','excluded','uncertain'):
+        alt=copy.deepcopy(state)
+        row=alt['requests'][ref]
+        if change=='tamper': row['body']+='Changed'
+        if change=='hold': row['manual_flags']=['stranger']
+        if change=='limit': alt['gmail_attempts']={mailbase.day():b.limit()}
+        if change=='excluded': alt['skip']=['demo']
+        if change=='uncertain': alt['gmail_uncertain']={'ref':ref}
+        assert not b.eligible(alt),change
+    changed=arrive(state=state,text="Thank you for contacting us.")
+    assert not b.eligible(changed) and not changed["requests"][ref].get("desk_requeue")
+    storage.save(state)
+    def refreshed(state):
+        return contacts.roster.take(state,{'demo':dict(name='Example Inc',email='updated@example.org')})
+    with patch.object(contacts.roster,'load_brokers',refreshed):
+        contacts.refresh(state)
+    assert b.eligible(state)==msg
+    alt=copy.deepcopy(state)
+    contacts.change(alt,dict(key='demo',action='restore',stamp=b.digest(alt['brokers']['demo'])))
+    assert alt['brokers']['demo']['email']=='updated@example.org' and not b.eligible(alt)
+    mail=smtp.return_value.__enter__.return_value
+    mail.send_message.return_value={}
+    smtp.assert_not_called()
+    mailbase.deliver(state,msg,'dummy',lambda:True)
+    mail.send_message.assert_called_once()
+    assert not records.unsent(state) and state['requests'][ref]['state']=='sent'
+    assert state['requests'][ref]['desk_out'][-1]['to']==target and not b.reasons(state,state['requests'][ref])
+    smtp.reset_mock()
+    storage.save(copy.deepcopy(base))
+    print('PASS address redirect, exact resend, refresh, restore, stale approval, caps, single mock delivery')
     def decide(choice,d=None,**kw):
         d=d or op('detail')
         return op('outcome',choice=choice,revision=d['revision'],check=d['check'],**kw)

@@ -68,6 +68,7 @@ def deliver(state, approved, key, enabled):
                 state.pop('gmail_uncertain')
                 r=state['requests'][message['ref']]
                 r.pop('desk_approval',None)
+                r.pop('desk_requeue',None)
                 if message['label']=='ai-reply':
                     r.pop('reply_grant',None)
                     r['reply_veto']=True
