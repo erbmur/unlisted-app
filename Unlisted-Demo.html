@@ -1,31 +1,239 @@
 <!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Unlisted</title>
-<style>:root{--paper:#f4f6f3;--ink:#142f30;--light:#fff;--muted:#566c6b;--rule:#dae3df;--accent:#14665b;--mint:#ddf4eb;--amber:#824309;--warm:#ffeed5;--hover:#ecf3f0;color-scheme:light}
-:root[data-theme=dark]{--paper:#0c191b;--ink:#e5f3ef;--light:#142729;--muted:#a5bdba;--rule:#2e4444;--accent:#91ead1;--mint:#15473f;--amber:#ffd299;--warm:#4f3523;--hover:#213e3d;color-scheme:dark}
-*{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font:14px/1.55 system-ui,sans-serif}button,input,select{font:inherit;border:1px solid var(--rule);border-radius:9px;background:var(--light);color:inherit;padding:9px 13px}button{cursor:pointer;font-weight:550}button:hover{background:var(--hover)}button:disabled{opacity:.45;cursor:default}button.primary{background:#126655;color:white;border-color:transparent}button.primary:hover{background:#187762}button:focus-visible,input:focus-visible{outline:3px solid #4bbda4}input,select{width:100%;min-width:0}label{display:block;font-size:13px;font-weight:550;margin:12px 0}label input,label select{margin-top:5px;font-weight:400;font-size:15px}
-svg{fill:none;stroke:currentColor;stroke-width:1.8;width:21px;height:21px;stroke-linejoin:round;stroke-linecap:round}
-aside{background:#102e32;position:fixed;inset:0 auto 0 0;width:224px;display:flex;flex-direction:column;padding:26px 14px;color:#c2d7d6;overflow:auto}
-.brand{font-size:21px;letter-spacing:-.7px;font-weight:700;display:flex;align-items:center;gap:10px}.brand svg{color:#59c8ac;width:34px;height:34px;stroke-width:2.5}aside .brand{margin:0 9px 34px;color:#fff}
-nav button,#asidefoot button{display:flex;gap:12px;align-items:center;background:none;color:inherit;border:0;width:100%;white-space:nowrap;margin:5px 0;padding:12px}nav button:hover,#asidefoot button:hover{background:#234348}nav button.active{background:#26504f;color:#b1ffe5}nav i{margin-left:auto;font:12px monospace;background:#ffd79b;color:#5f390d;padding:2px 6px;border-radius:6px}#asidefoot{margin-top:auto;border-top:1px solid #355154;padding-top:15px}#asidefoot small{padding:12px;color:#96b9b8}
-main{margin-left:224px;padding:36px clamp(20px,4vw,64px);max-width:1520px}header,.spread,.flex{display:flex;align-items:center;gap:10px;flex-wrap:wrap}header,.spread{justify-content:space-between}h1,h2,h3{letter-spacing:-.035em;line-height:1.2;margin:5px 0 12px}h1{font-size:clamp(27px,3vw,37px)}h2{font-size:20px}h3{font-size:16px}p,footer,.muted{color:var(--muted)}p{margin:5px 0 14px}small,code{font:12px/1.6 ui-monospace,monospace;color:var(--muted);overflow-wrap:anywhere}#mode{letter-spacing:.1em;text-transform:uppercase}#banner{margin:10px 0 20px;color:var(--muted)}.pill{background:var(--mint);color:var(--accent);border-radius:7px;padding:4px 9px;font-weight:600;font-size:12px;display:inline-block;width:fit-content}.warm{color:var(--amber);background:var(--warm)}
-.card,.stat{background:var(--light);border:1px solid var(--rule);border-radius:16px;min-width:0;padding:21px}.grid,.stats,.pair{display:grid;gap:16px;margin:16px 0}.stats{grid-template-columns:repeat(4,1fr)}.grid{grid-template-columns:minmax(0,1.48fr) minmax(0,1fr)}.pair{grid-template-columns:1fr 1fr}.stat{text-align:left;display:grid;gap:4px;font-weight:500}.stat strong{font-size:36px;font-weight:650;letter-spacing:-1.6px}.stat:first-child{background:#164f50;color:#fff;border:0}.stat:first-child small{color:#b9e3d7}.stat:nth-child(2){background:var(--warm);color:var(--amber)}.stat:nth-child(2) small{color:inherit}.stat:hover{box-shadow:0 0 0 2px #54b29e}
-.segment{height:14px;border-radius:8px;overflow:hidden;background:var(--rule);display:flex;margin:24px 0 16px;gap:2px}.dot{width:10px;height:10px;border-radius:3px;display:inline-block;margin-right:8px}.legend{display:grid;grid-template-columns:1fr 1fr;gap:12px}.legend button{padding:4px;border:0;text-align:left;font-weight:400}.legend b{float:right}
-.event{border-bottom:1px solid var(--rule);padding:9px 0;overflow-wrap:anywhere}.event:last-child{border:0}.event time{display:block;color:var(--muted);font-size:12px}.table{padding:0;overflow:hidden}.table .spread{padding:15px 20px}.table h2{margin:0}.table input{width:min(100%,245px)}.table select{width:auto}
-.line{display:grid;align-items:center;grid-template-columns:2fr 1.32fr 1fr 1fr 15px;width:100%;gap:10px;text-align:left;border:0;border-top:1px solid var(--rule);border-radius:0;overflow-wrap:anywhere;padding:15px 20px;font-weight:400}.line small{display:block;margin-top:3px}.labels{font-size:12px;color:var(--muted);background:var(--paper);padding-block:10px}.line.dir{grid-template-columns:2fr 1fr 1fr 15px}.empty{padding:22px;color:var(--muted)}.link{color:var(--accent);border:none;padding:5px}.danger{background:var(--warm);color:var(--amber)}
-dialog{margin:auto;border:1px solid var(--rule);background:var(--light);color:var(--ink);padding:26px;width:min(650px,96vw);border-radius:18px;max-height:92dvh;overflow-wrap:anywhere}dialog::backdrop{background:#081d21a8}.close{float:right;padding:2px 10px;font-size:22px}details{padding:13px 0;border-bottom:1px solid var(--rule)}summary{cursor:pointer;font-weight:600}pre{font:13px/1.65 ui-monospace,monospace;white-space:pre-wrap;overflow-wrap:anywhere;background:var(--paper);padding:14px;border-radius:8px}.actions{margin:18px 0}footer{font-size:12px;margin-top:22px}#notice{position:fixed;bottom:18px;right:18px;background:#164f50;color:white;padding:14px 18px;border-radius:12px;max-width:90%;z-index:100}#login{min-height:100vh;padding:12vh 15px}#login form{max-width:405px;margin:auto;padding:32px}#login h1{margin-top:36px}#login button{width:100%;margin-top:10px}
-@media(max-width:1090px){.stats{grid-template-columns:1fr 1fr}.grid{grid-template-columns:1fr}.line:not(.dir){grid-template-columns:1.55fr 1fr 16px}.line:not(.dir)>:nth-child(3),.line:not(.dir)>:nth-child(4){display:none}}
-@media(max-width:850px){aside{position:static;width:auto;padding:13px 15px;display:grid;grid-template-columns:1fr auto}aside .brand{margin:0}#asidefoot{grid-column:2;grid-row:1;padding:0;border:0}#asidefoot small{display:none}#asidefoot button{padding:6px}nav{grid-column:1/-1;display:flex;overflow:auto}nav button{width:auto;padding:9px 10px;gap:6px}nav svg{display:none}main{margin:0;padding:21px 14px}.pair{grid-template-columns:1fr}.stat{padding:14px;font-size:13px}.stat strong{font-size:28px}.stats,.grid{gap:9px}.line,.table .spread{padding:13px}.line.dir{grid-template-columns:1.4fr 1fr 16px}.line.dir>:nth-child(2){display:none}.table input{width:100%}.card:not(.table){padding:16px}.legend{grid-template-columns:1fr}.table select{max-width:100%}dialog{padding:15px}}
-.forecast{margin:18px 0}.card{overflow-wrap:anywhere}aside{overflow-y:auto}.event.spread{align-items:center}
-.mail .spread input{width:min(100%,420px)}.mail .spread p{max-width:590px;margin-bottom:0}
-.thread{display:grid;grid-template-columns:1.3fr 2fr 1.1fr .65fr;gap:18px;align-items:center;width:100%;border:0;border-top:1px solid var(--rule);border-radius:0;padding:18px 20px;text-align:left;font-weight:400}
-.thread>span{min-width:0}.thread>span:last-child{text-align:right}.thread small,.subject{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.thread small{margin-top:5px}
-.guidance{background:var(--warm);color:var(--amber);border-radius:12px;padding:14px}.guidance p,.guidance small{margin:4px 0;color:inherit}
-.conversation details{border:1px solid var(--rule);border-left:4px solid var(--rule);border-radius:9px;margin:10px 0;padding:12px}
-.conversation .incoming{border-left-color:#33998a}.conversation small{display:block;font-weight:400}.conversation pre{max-height:44vh;overflow:auto}.note{white-space:pre-wrap}
-#detail textarea{display:block;width:100%;padding:12px;border:1px solid var(--rule);border-radius:10px;background:var(--paper);color:var(--ink);font:inherit;resize:vertical;margin-top:6px}
-#detail h3{margin-top:22px}
-@media(max-width:1000px){.thread{grid-template-columns:1fr auto;gap:8px 12px;padding:15px}.thread>span:nth-child(2){grid-row:2;grid-column:1/-1}.thread>span:nth-child(3){grid-row:3;grid-column:1/-1}.thread>span:last-child{grid-row:1;grid-column:2}.thread small{display:block}.mail .spread{flex-wrap:wrap}}
+<style>:root{
+ --paper:#f5f7fa;--light:#fff;--ink:#172634;--muted:#58697b;--rule:#dfe6ec;
+ --accent:#067564;--mint:#dcf5ee;--hover:#f0f5f7;--amber:#934909;--warm:#fff1d9;
+ --blue:#335fb7;--ice:#e9f0ff;--danger:#af303b;--shadow:0 2px 4px #22354806;
+ --rail:226px;--space:20px;color-scheme:light
+}
+:root[data-theme=dark]{
+ --paper:#0e151e;--light:#161f2b;--ink:#eff4f9;--muted:#a6b6c9;--rule:#2b3949;
+ --accent:#65dfc4;--mint:#143c39;--hover:#202e3f;--amber:#ffca81;--warm:#422f1d;
+ --blue:#a2c0ff;--ice:#1f3352;--danger:#ff97a4;color-scheme:dark
+}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{margin:0;background:var(--paper);color:var(--ink);font:14px/1.55 Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif;font-variant-numeric:tabular-nums}
+h1,h2,h3{line-height:1.23;letter-spacing:-.03em;margin:0 0 12px}
+h1{font-size:clamp(26px,3vw,33px);letter-spacing:-.045em;margin:4px 0}
+h2{font-size:18px}h3{font-size:16px;margin-top:23px}
+p,footer,small,code,time,.muted{color:var(--muted)}
+p{margin:6px 0 16px;max-width:82ch}p:last-child{margin-bottom:0}
+small,time,footer{font-size:12.5px;font-weight:400}
+code,pre{font:13px/1.65 ui-monospace,monospace;overflow-wrap:anywhere}
+pre,blockquote{margin:12px 0;padding:16px;border-radius:9px;background:var(--paper);white-space:pre-wrap}
+blockquote{border-left:3px solid var(--accent)}
+svg{fill:none;stroke:currentColor;stroke-width:1.8;width:19px;height:19px;stroke-linejoin:round;stroke-linecap:round;flex:none;vertical-align:middle}
+button,input,select,textarea{font:inherit;background:var(--light);color:inherit;border:1px solid var(--rule);border-radius:8px;padding:9px 12px;max-width:100%}
+button{cursor:pointer;font-weight:600;font-size:13px;transition:background .14s,border-color .14s}
+button:hover:enabled,summary:hover{background:var(--hover)}
+button:disabled{opacity:.52;cursor:default}
+button.primary,form[data-op]>button:not([type=button]){background:#087763;color:white;border-color:transparent}
+button.primary:hover:enabled,form[data-op]>button:not([type=button]):hover:enabled{background:#066452}
+button.danger{color:var(--danger)}
+:focus-visible{outline:3px solid #29ac9d;outline-offset:2px}#title:focus{outline:none}
+input,select,textarea{width:100%;font-size:15px;font-weight:400}
+input[type=checkbox]{width:17px;height:17px;vertical-align:middle;accent-color:var(--accent);margin:0 5px 0 0}
+input[type=search]{padding-left:36px;background:linear-gradient(45deg,transparent 43%,var(--muted) 43% 58%,transparent 58%) 22px 60%/6px 6px no-repeat,radial-gradient(circle,transparent 4px,var(--muted) 4px 5.5px,transparent 6px) 10px 45%/15px 15px no-repeat var(--light)}
+textarea{display:block;resize:vertical}
+label{display:block;margin:16px 0;font-size:13px;font-weight:600}
+label :is(input:not([type=checkbox]),select,textarea){margin-top:6px}
+.flex,.spread,header,.brand,.identity,.queueRow,.distribution,.subnav{display:flex;align-items:center;gap:10px}
+.flex,.spread,header,.subnav{flex-wrap:wrap}
+.spread,header{justify-content:space-between}
+.spread h2{margin:0}
+.link{color:var(--accent);border:0;padding:6px;background:transparent}
+.actions{margin:17px 0}.actions:last-child{margin-bottom:0}
+details{border-bottom:1px solid var(--rule);padding:14px 0}
+summary{font-weight:600;cursor:pointer;border-radius:5px}
+details[open]>summary{margin-bottom:12px}summary::marker{color:var(--accent)}
+/* Navigation and app frame */
+aside{position:fixed;inset:0 auto 0 0;width:var(--rail);display:flex;flex-direction:column;background:var(--light);border-right:1px solid var(--rule);padding:24px 15px 15px;overflow:auto;z-index:3}
+.brand{font-weight:750;font-size:23px;letter-spacing:-1px}
+.brand svg{width:36px;height:36px;color:transparent}
+aside .brand{margin:0 11px 10px}
+.navLabel,#mode{font-size:11px;font-weight:650;letter-spacing:.11em;text-transform:uppercase;color:var(--muted)}
+.navLabel{margin:26px 13px 8px}
+nav button,#asidefoot button{display:flex;gap:12px;align-items:center;border:none;width:100%;font-size:14px;font-weight:500;color:var(--muted);padding:11px 13px;margin:3px 0}
+nav button.active{background:var(--mint);color:var(--accent);font-weight:650}
+nav i{margin-left:auto;font-weight:600;font-style:normal;font-size:12px;background:var(--hover);color:var(--ink);padding:1px 7px;border-radius:6px}
+nav [data-v=Review] i{background:var(--warm);color:var(--amber)}
+#asidefoot{margin-top:auto;border-top:1px solid var(--rule);padding-top:15px}
+#asidefoot small{padding:0 13px}
+#menu{display:none}
+main{margin-left:var(--rail);max-width:1570px;padding:32px clamp(24px,3.4vw,64px)}
+#refresh svg{margin-right:4px;width:16px}
+#banner{display:flex;gap:12px;align-items:center;flex-wrap:wrap;color:var(--muted);font-size:13px;margin:8px 0 24px}
+.state,.pill{display:inline-flex;align-items:center;font-size:12px;font-weight:600;line-height:1.4;padding:5px 10px;border-radius:20px;background:var(--mint);color:var(--accent);width:fit-content}
+.state{background:var(--light);color:var(--muted)}
+.state:before{content:"";width:7px;height:7px;border-radius:50%;background:currentColor;margin-right:7px}
+.state.live{color:var(--accent)}
+.warm{background:var(--warm);color:var(--amber)}
+footer{margin:24px 0 10px;text-align:center}
+.card,.stat{background:var(--light);border:1px solid var(--rule);border-radius:14px;padding:23px;overflow-wrap:anywhere;box-shadow:var(--shadow)}
+.card+.card,.card+.pair,.pair+.card,.pair+.pair,.card+.forecast,.forecast{margin-top:var(--space)}
+.stats,.board,.pair{display:grid;gap:var(--space)}
+.pair,.board{grid-template-columns:repeat(2,minmax(0,1fr))}
+.stats{grid-template-columns:repeat(4,minmax(0,1fr));margin:0 0 var(--space)}
+.spread+.stats,.card>.pair{margin-top:14px}
+.stat{text-align:left;font-size:14px;font-weight:600;padding:20px}
+.stat>span,.stat i{display:flex;align-items:center;gap:10px}
+.stat i,.avatar{background:var(--ice);color:var(--blue);width:32px;height:32px;justify-content:center;border-radius:10px;flex:none}
+.stat:nth-child(2) i{background:var(--warm);color:var(--amber)}
+.stat:nth-child(3) i{background:var(--mint);color:var(--accent)}
+.stat:nth-child(4) i{background:var(--hover);color:var(--muted)}
+.stat strong,.ring strong{display:block;color:var(--ink);font-size:34px;letter-spacing:-1.4px;line-height:1.2;margin:11px 0 3px}
+button.stat:hover:enabled{background:var(--light);border-color:var(--accent)}
+.board>.card{margin:0;container-type:inline-size}
+.board .spread:first-child{margin-bottom:14px}
+.distribution{gap:7%;min-height:180px;justify-content:center}
+.ring{width:40%;max-width:184px;aspect-ratio:1;border-radius:50%;display:grid;place-items:center;flex:none}
+.ring>div{width:79%;height:79%;border-radius:50%;background:var(--light);display:grid;align-content:center;text-align:center;font-size:12px;color:var(--muted)}
+.ring strong{margin:0;font-size:clamp(22px,7cqw,34px)}
+.legend{flex:1}.legend button{display:flex;align-items:center;gap:9px;border:0;padding:10px 3px;text-align:left;width:100%;font-weight:500}.legend b{margin-left:auto}
+.dot{width:10px;height:10px;display:inline-block;border-radius:50%;flex:none}
+.queueRow{width:100%;border:none;border-radius:0;text-align:left;gap:12px;padding:15px 2px}
+.queueRow+.queueRow{border-top:1px solid var(--rule)}
+.queueRow small,.line small,.thread small{display:block;margin-top:2px}
+.queueRow .pill{margin-left:auto;flex-shrink:0}
+.avatar{display:inline-flex;align-items:center;font-size:12px;font-weight:650;width:36px;height:36px}
+:nth-child(even)>.avatar,:nth-child(even)>.identity>.avatar{background:var(--mint);color:var(--accent)}
+.event{padding:13px 0;border-bottom:1px solid var(--rule);overflow-wrap:anywhere}
+.event:last-child{border:0}.event time{display:block;margin-bottom:2px}
+.event:has(time):not(.spread){position:relative;padding-left:21px}
+.event:has(time):not(.spread):before{content:"";position:absolute;top:18px;left:0;width:7px;height:7px;border-radius:50%;background:var(--accent);box-shadow:0 0 0 4px var(--mint)}
+.event .link{font-size:12px}
+.empty{color:var(--muted);text-align:center;padding:42px 16px}
+.empty svg{display:block;color:var(--accent);margin:0 auto 12px;width:30px;height:30px}
+
+/* Tables and mail */
+.table{padding:0;overflow:clip}.table .spread{padding:17px 21px}
+.table input{width:min(100%,380px)}.table select{width:auto}
+.mail .spread p{max-width:66ch;margin-bottom:0}
+.line,.thread{display:grid;align-items:center;width:100%;gap:15px;text-align:left;border:0;border-top:1px solid var(--rule);border-radius:0;overflow-wrap:anywhere;padding:15px 21px;font-size:14px;font-weight:400}
+.line{grid-template-columns:2fr 1.32fr 1fr 1fr 15px}
+.line.dir{grid-template-columns:2fr 1fr 1fr 15px}
+.labels{font-size:12px;font-weight:600;color:var(--muted);background:var(--paper);padding-block:10px}
+.thread{grid-template-columns:1.45fr 2fr 1.2fr .62fr}
+.thread>span:last-child{text-align:right}
+.thread small,.subject{display:block;text-overflow:ellipsis;overflow:hidden;white-space:nowrap}
+.thread:has(>span:last-child .pill){box-shadow:inset 3px 0 var(--accent)}
+.thread:has(>span:last-child .pill) .subject{font-weight:600}
+.table button:focus-visible{outline-offset:-3px}
+.subnav,.buckets{border-bottom:1px solid var(--rule);gap:6px}
+.subnav{margin:0 0 var(--space)}
+.buckets{padding:0 18px}
+.subnav button,.buckets button,.buckets .primary{background:transparent;border:none;border-bottom:3px solid transparent;color:var(--muted);border-radius:6px 6px 0 0;padding:10px 13px}
+.subnav [aria-pressed=true],.buckets .primary{border-color:var(--accent);color:var(--accent)}
+.buckets .primary:hover:enabled{background:var(--hover)}
+[data-pane]>.card:not(.table){max-width:990px}
+[data-pane=Settings-system]>.card{max-width:none}
+[data-route]{display:grid;grid-template-columns:minmax(180px,1fr) 2fr;gap:16px;align-items:center}
+[data-route] .spread{display:block}
+[data-route] label,[data-route] .pair{margin:6px 0}
+#routing .actions,.event .flex{gap:8px}
+#routing .event:last-child{border:none}
+/* Request workspace, access and messages */
+dialog{position:fixed;inset:0 0 0 auto;margin:0;height:100dvh;max-height:none;width:min(715px,100vw);max-width:none;background:var(--light);color:var(--ink);border:0;border-left:1px solid var(--rule);padding:24px 28px;overflow-wrap:anywhere;box-shadow:-10px 0 60px #07162220;overscroll-behavior:contain}
+body:has(dialog[open]){overflow:hidden}
+dialog::backdrop{background:#06162680;backdrop-filter:blur(2px)}
+.close{float:right;font-size:22px;padding:0 10px}
+#detail>h2{font-size:24px;margin:6px 0 10px}
+#detail .subnav{position:sticky;top:-24px;background:var(--light);z-index:2;padding-top:6px}
+.guidance{background:var(--warm);color:var(--amber);border:0;border-radius:10px;padding:15px;margin:12px 0}
+.guidance p,.guidance small{margin:5px 0;color:inherit}
+.guidance button:not(.primary),.guidance pre,.guidance textarea{color:var(--ink)}
+.guidance>summary:hover{background:transparent;text-decoration:underline}
+.conversation details{border:1px solid var(--rule);border-radius:10px;padding:16px;margin:12px 0}
+.conversation .incoming{border-left:3px solid var(--accent)}
+.conversation small{display:block}
+.conversation pre{max-height:46vh;overflow:auto;background:transparent;padding:0;font-family:inherit;font-size:15px;line-height:1.7}
+.note{white-space:pre-wrap}
+#notice{position:fixed;bottom:20px;right:20px;background:#113c39;color:white;padding:14px 18px;border-radius:10px;max-width:90%;z-index:100;box-shadow:0 6px 24px #08152225}
+#login{display:grid;place-items:center;min-height:100dvh;padding:28px 15px;background:radial-gradient(ellipse at 50% 0,var(--mint),transparent 70%)}
+#login form{width:min(100%,406px);padding:34px;box-shadow:0 16px 50px #0620270d}
+#login h1{margin-top:36px}#login button{width:100%;margin-top:12px}
+
 .plotScroll{overflow:auto;margin:12px 0}.plot{display:flex;gap:4px;text-align:center}.bucket{flex:1;padding-top:24px}.bucket>div{display:flex;align-items:end;justify-content:center;gap:2px;height:145px;border-bottom:1px solid var(--rule);background:linear-gradient(var(--rule) 1px,transparent 1px) 0 0/100% 25%}.bucket i{position:relative;width:25%;max-width:26px;border-radius:4px 4px 0 0}.bucket b{position:absolute;bottom:100%;left:50%;transform:translateX(-50%);font:600 11px monospace}.bucket:hover,.bucket:focus{background:var(--hover)}.measure{font-size:20px;font-weight:650;color:var(--accent)}
 .calendar{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;text-align:center;margin:15px 0}.calendar button{padding:5px 1px;min-height:50px;font-size:13px}.calendar b{display:block;font-size:11px}.calendar button:disabled{border-color:transparent;opacity:.6}.calendar .due{background:var(--mint);color:var(--accent)}.calendar .late{background:var(--warm);color:var(--amber)}.calendar [aria-pressed=true]{outline:2px solid var(--accent)}.agenda{max-height:370px;overflow:auto}.agenda button{width:100%;text-align:left;overflow-wrap:anywhere;margin-top:8px}.agenda small{white-space:nowrap}
+
+.pair>.card{margin:0}
+@container(max-width:360px){
+ .distribution{flex-direction:column;gap:15px}
+ .ring{width:140px}
+ .legend{width:100%}
+ .queueRow .avatar{display:none}
+}
+@media(max-width:1160px){
+ :root{--space:15px;--rail:200px}
+ .stats{grid-template-columns:1fr 1fr}
+ .board{grid-template-columns:1fr}
+ .distribution{justify-content:start}.legend{max-width:440px}
+ .thread{grid-template-columns:1fr auto;gap:8px 12px;padding:16px}
+ .thread>span:nth-child(2){grid-row:2;grid-column:1/-1}
+ .thread>span:nth-child(3){grid-row:3;grid-column:1/-1;display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+ .thread>span:last-child{grid-row:1;grid-column:2}
+ [data-route]{display:block}[data-route] .spread{display:flex}
+}
+@media(max-width:900px){
+ aside{position:sticky;top:0;width:100%;max-height:90dvh;padding:12px 17px;display:grid;grid-template-columns:1fr auto;align-items:center;border:0;border-bottom:1px solid var(--rule)}
+ aside .brand{margin:0;font-size:20px}aside .brand svg{width:30px;height:30px}
+ #menu{display:block;padding:7px 15px}
+ #menu[aria-expanded=false]~*{display:none}
+ nav,#asidefoot{grid-column:1/-1;display:grid;grid-template-columns:1fr 1fr}
+ .navLabel{grid-column:1/-1;margin:12px 12px 4px}
+ nav button{padding:10px;gap:7px}
+ #asidefoot{align-items:center;margin:8px 0 0;padding:4px 0 0}
+ main{margin:0;padding:22px 17px}
+ .pair{grid-template-columns:1fr}
+ .stat{padding:16px}
+ .card:not(.table){padding:18px}
+}
+@media(max-width:680px){
+ :root{--space:12px}
+ header{align-items:flex-start}
+ header>.flex{gap:6px}
+ header button{padding:8px;font-size:12px}
+ #refresh svg{width:14px;margin:0}
+ #banner{margin:6px 0 17px;gap:7px;font-size:12px}
+ #mode,.navLabel{font-size:10px}
+ .stat{padding:13px;font-size:13px}
+ .stat>span{flex-wrap:wrap;gap:7px}
+ .stat i{width:24px;height:24px;border-radius:7px}
+ .stat svg{width:16px;height:16px}
+ .stat strong{font-size:27px;margin:8px 0 0}
+ .stat small{font-size:11.5px}
+ .card:not(.table){padding:15px}
+ h2{font-size:17px}
+ .line,.table .spread{padding:13px}
+ .line{grid-template-columns:1.45fr 1fr 10px;gap:7px}
+ .line:not(.dir)>:nth-child(3),.line:not(.dir)>:nth-child(4){display:none}
+ .line.dir{grid-template-columns:1.45fr 1fr 10px}.line.dir>:nth-child(2),.line .avatar{display:none}
+ .table input,.table select{width:100%}
+ .buckets,.subnav{gap:4px;border:none}
+ .buckets{padding:0 12px;display:grid;grid-template-columns:1fr 1fr}
+ .buckets button,.buckets .primary,.subnav button{border-radius:7px;background:var(--light);border:1px solid var(--rule);font-size:12px;padding:10px}
+ .subnav [aria-pressed=true],.buckets .primary{color:var(--accent);background:var(--mint);border:1px solid var(--accent)}
+ dialog{padding:16px;border:0}
+ #detail .subnav{top:-16px;padding:8px 0}
+ #detail .subnav button{flex:auto;padding:10px 5px}
+ input,select,textarea{font-size:16px}
+ .thread small{white-space:normal;overflow-wrap:anywhere}
+ .calendar{gap:2px}
+ .agenda small{white-space:normal}
+}
+@media(max-width:500px){
+ .stat>span{display:grid;grid-template-rows:24px auto}
+ .stat{display:grid;align-content:start}
+ .stats{gap:9px}
+ .queueRow{gap:7px}
+ header{display:grid;grid-template-columns:1fr auto;gap:9px}
+ header>div:first-child{display:contents}
+ #mode{grid-area:1/1}
+ header>.flex{grid-area:1/2}
+ h1{grid-area:2/1/3/3}
+ .mail input::placeholder{font-size:13px}
+}
+@media(prefers-reduced-motion:reduce){*{transition:none}}
 </style>
 <body>
 <svg width="0" height="0" style="position:absolute"><symbol id="shield" viewBox="0 0 48 48">
@@ -34,22 +242,22 @@ dialog{margin:auto;border:1px solid var(--rule);background:var(--light);color:va
 <path d="M13 12v15a11 11 0 0 0 19 7.5" stroke="#9cf5d5"/>
 <path d="M35 27V12M11 37 37 11" stroke="#fff"/>
 </g></symbol></svg>
-<div id="login" hidden><form id="access" class="card"><div class="brand"><svg><use href="#shield"/></svg>Unlisted</div><h1>Sign in</h1><p>Take back your digital footprint.</p><label>Username<input name="user" autocomplete="username" value="admin" required></label><label>Password<input type="password" name="password" autocomplete="current-password" required></label><button class="primary">Sign in →</button></form></div>
+<div id="login" hidden><form id="access" class="card"><div class="brand"><svg><use href="#shield"/></svg>Unlisted</div><h1>Sign in</h1><p>Manage your data removal requests.</p><label>Username<input name="user" autocomplete="username" value="admin" required></label><label>Password<input type="password" name="password" autocomplete="current-password" required></label><button class="primary">Sign in →</button></form></div>
 <div id="shell" hidden>
-<aside><div class="brand"><svg><use href="#shield"/></svg>Unlisted</div><nav id="nav"></nav><div id="asidefoot"><small>Unlisted  /  v0.17.0</small><button id="logout">Sign out</button></div></aside>
-<main><header><div><small id="mode"></small><h1 id="title"></h1></div><div class="flex"><button id="theme" title="Change colour theme"></button><button id="refresh">↻ Refresh</button></div></header>
+<aside><div class="brand"><svg><use href="#shield"/></svg>Unlisted</div><button id="menu" aria-controls="nav" aria-expanded="false">Menu</button><nav aria-label="Main navigation" id="nav"></nav><div id="asidefoot"><small>Unlisted  ·  v0.18.0</small><button id="logout">Sign out</button></div></aside>
+<main><header><div><small id="mode"></small><h1 tabindex="-1" id="title"></h1></div><div class="flex"><button id="theme" title="Change colour theme"></button><button id="refresh"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 10a8 8 0 1 0-.8 6M20 4v6h-6"/></svg> Refresh</button></div></header>
 <div id="banner"></div><div id="content"></div>
 <footer id="foot"></footer></main></div>
-<dialog id="modal"><form method="dialog"><button class="close" aria-label="Close">×</button></form><div id="detail"></div></dialog>
+<dialog id="modal" aria-label="Details"><form method="dialog"><button class="close" aria-label="Close">×</button></form><div id="detail"></div></dialog>
 <div role="status" id="notice" hidden></div><script>'use strict';
-const $=s=>document.querySelector(s),id=k=>$('#'+k),sample={"items": [{"ref": "req-20261000", "state": "form", "broker": "Orchid Index", "sent": "2026-12-02", "due": null, "history": ["2026-12-01  Request created", "2026-12-02  Submitted by email", "2026-12-05  Referred to preference form", "2026-12-05  Reply: use_form."], "review": ["form"], "key": "Orchid Index", "thread": {"count": 1, "unread": 1, "last": "2026-12-07T10:13:00+00:00", "subject": "Your privacy request", "sender": "contact@example.org", "notes": 1}, "first": "2026-12-05", "reported": null, "days": 3}, {"ref": "req-20261001", "state": "sent", "broker": "Alder Reach", "sent": "2026-12-02", "due": "2027-01-01", "history": ["2026-12-01  Request created", "2026-12-02  Submitted by email"], "review": [], "key": "Alder Reach", "thread": {"count": 0, "unread": 0, "last": "", "subject": "", "sender": "", "notes": 0}, "first": null, "reported": null, "days": null}, {"ref": "req-20261002", "state": "sent", "broker": "Blue Finch Analytics", "sent": "2026-12-02", "due": "2027-01-01", "history": ["2026-12-01  Request created", "2026-12-02  Submitted by email", "2026-12-06  Message could not be verified"], "review": ["unconfirmed"], "key": "Blue Finch Analytics", "thread": {"count": 0, "unread": 0, "last": "", "subject": "", "sender": "", "notes": 0}, "first": null, "reported": null, "days": null}, {"ref": "req-20261003", "state": "acknowledged", "broker": "Meridian Exchange", "sent": "2026-12-02", "due": "2027-01-01", "history": ["2026-12-01  Request created", "2026-12-02  Submitted by email", "2026-12-05  Receipt acknowledged", "2026-12-05  Reply: received."], "review": [], "key": "Meridian Exchange", "thread": {"count": 1, "unread": 1, "last": "2026-12-05", "subject": "Request received", "sender": "service@example.org", "notes": 0}, "first": "2026-12-05", "reported": null, "days": 3}, {"ref": "req-20261004", "state": "done", "broker": "Oakline Data", "sent": "2026-12-02", "due": null, "history": ["2026-12-01  Request created", "2026-12-02  Submitted by email", "2026-12-05  Broker reported deletion", "2026-12-05  Reply: done."], "review": [], "key": "Oakline Data", "thread": {"count": 1, "unread": 0, "last": "2026-12-05", "subject": "Your records have been removed", "sender": "service@example.org", "notes": 0}, "first": "2026-12-05", "reported": "2026-12-05", "days": 3}, {"ref": "req-20261005", "state": "sent", "broker": "Reed Archive", "sent": "2026-12-02", "due": "2027-01-01", "history": ["2026-12-01  Request created", "2026-12-02  Submitted by email"], "review": [], "key": "Reed Archive", "thread": {"count": 0, "unread": 0, "last": "", "subject": "", "sender": "", "notes": 0}, "first": null, "reported": null, "days": null}, {"ref": "req-20261006", "state": "no_record", "broker": "Holloway Metrics", "sent": "2026-12-02", "due": null, "history": ["2026-12-01  Request created", "2026-12-02  Submitted by email", "2026-12-05  No record found", "2026-12-05  Reply: no_record."], "review": [], "key": "Holloway Metrics", "thread": {"count": 1, "unread": 0, "last": "2026-12-05", "subject": "No matching data", "sender": "service@example.org", "notes": 0}, "first": "2026-12-05", "reported": null, "days": 3}, {"ref": "req-20261007", "state": "done", "broker": "Westpoint Signals", "sent": "2026-12-02", "due": null, "history": ["2026-12-01  Request created", "2026-12-02  Submitted by email", "2026-12-05  Broker reported deletion", "2026-12-05  Reply: done."], "review": [], "key": "Westpoint Signals", "thread": {"count": 1, "unread": 0, "last": "2026-12-05", "subject": "Your records have been removed", "sender": "service@example.org", "notes": 0}, "first": "2026-12-05", "reported": "2026-12-05", "days": 3}], "brokers": [{"name": "Alder Reach", "email": true, "key": "Alder Reach"}, {"name": "Birchline", "email": true, "key": "Birchline"}, {"name": "Blue Finch Analytics", "email": true, "key": "Blue Finch Analytics"}, {"name": "Cascade Atlas", "email": true, "key": "Cascade Atlas"}, {"name": "Evergreen Grid", "email": true, "key": "Evergreen Grid"}, {"name": "Fern Exchange", "email": true, "key": "Fern Exchange"}, {"name": "Holloway Metrics", "email": true, "key": "Holloway Metrics"}, {"name": "Lakewood Archive", "email": true, "key": "Lakewood Archive"}, {"name": "Meridian Exchange", "email": true, "key": "Meridian Exchange"}, {"name": "New Leaf Research", "email": true, "key": "New Leaf Research"}, {"name": "Oakline Data", "email": true, "key": "Oakline Data"}, {"name": "Orchid Index", "email": false, "key": "Orchid Index"}, {"name": "Redwood Ledger", "email": true, "key": "Redwood Ledger"}, {"name": "Reed Archive", "email": true, "key": "Reed Archive"}, {"name": "Westpoint Signals", "email": true, "key": "Westpoint Signals"}], "stats": {"original_requests_sent": 8, "brokers_known": 15, "manual_reviews": 2, "remaining_today": 2, "daily_cap": 5, "pending_emails": 0, "overdue": 0}, "preview": true, "profile": {"name": "Jamie Example", "email": "privacy@example.org", "email2": "lookup@example.org", "country": "United Kingdom", "place": "uk"}, "places": {"uk": "United Kingdom"}, "jobs": [], "events": [], "backups": [], "fingerprint": "example", "config": {"start": 540, "limit": 5}, "details": {"req-20261000": {"subject": "Privacy request", "body": "Please delete the records associated with my account and confirm the result.", "sent": [{"date": "2026-12-02", "subject": "Privacy request", "body": "Please delete the records associated with my account and confirm the result.", "to": "privacy@example.org"}], "incoming": [{"sender": "contact@example.org", "date": "2026-12-05", "subject": "Your privacy request", "body": "You can review your advertising preferences on our website.", "kind": "use_form", "recorded_at": "2026-12-07T10:13:00+00:00"}], "queue": [], "notes": [{"date": "2026-12-07T11:00:00+00:00", "text": "Check whether their preferences page also covers deletion."}], "senderCheck": {"domain": "example.org", "registered": "example.org", "domains": [], "website": false, "reference": false, "classification": "use_form"}, "excerpt": "You can review your advertising preferences on our website."}, "req-20261001": {"subject": "Privacy request", "body": "Please delete the records associated with my account and confirm the result.", "sent": [], "incoming": [], "queue": []}, "req-20261002": {"subject": "Privacy request", "body": "Please delete the records associated with my account and confirm the result.", "sent": [], "incoming": [], "queue": []}, "req-20261003": {"subject": "Privacy request", "body": "Please delete the records associated with my account and confirm the result.", "sent": [{"date": "2026-12-02", "subject": "Privacy request", "body": "Please delete the records associated with my account and confirm the result.", "to": "privacy@example.org"}], "incoming": [{"date": "2026-12-05", "subject": "Request received", "body": "We received your request and will respond after our review.", "sender": "service@example.org", "kind": "received", "read_local": false}], "queue": [], "senderCheck": {"domain": "example.org", "registered": "example.org", "domains": [], "website": false, "reference": false, "classification": "received"}, "excerpt": "We received your request and will respond after our review."}, "req-20261004": {"subject": "Privacy request", "body": "Please delete the records associated with my account and confirm the result.", "sent": [{"date": "2026-12-02", "subject": "Privacy request", "body": "Please delete the records associated with my account and confirm the result.", "to": "privacy@example.org"}], "incoming": [{"date": "2026-12-05", "subject": "Your records have been removed", "body": "We have removed the records associated with your details.", "sender": "service@example.org", "kind": "done", "read_local": true}], "queue": [], "senderCheck": {"domain": "example.org", "registered": "example.org", "domains": [], "website": false, "reference": false, "classification": "done"}, "excerpt": "We have removed the records associated with your details."}, "req-20261005": {"subject": "Privacy request", "body": "Please delete the records associated with my account and confirm the result.", "sent": [], "incoming": [], "queue": []}, "req-20261006": {"subject": "Privacy request", "body": "Please delete the records associated with my account and confirm the result.", "sent": [{"date": "2026-12-02", "subject": "Privacy request", "body": "Please delete the records associated with my account and confirm the result.", "to": "privacy@example.org"}], "incoming": [{"date": "2026-12-05", "subject": "No matching data", "body": "We could not find any matching records.", "sender": "service@example.org", "kind": "no_record", "read_local": true}], "queue": [], "senderCheck": {"domain": "example.org", "registered": "example.org", "domains": [], "website": false, "reference": false, "classification": "no_record"}, "excerpt": "We could not find any matching records."}, "req-20261007": {"subject": "Privacy request", "body": "Please delete the records associated with my account and confirm the result.", "sent": [{"date": "2026-12-02", "subject": "Privacy request", "body": "Please delete the records associated with my account and confirm the result.", "to": "privacy@example.org"}], "incoming": [{"date": "2026-12-05", "subject": "Your records have been removed", "body": "We have removed the records associated with your details.", "sender": "service@example.org", "kind": "done", "read_local": true}], "queue": [], "senderCheck": {"domain": "example.org", "registered": "example.org", "domains": [], "website": false, "reference": false, "classification": "done"}, "excerpt": "We have removed the records associated with your details."}}, "automation": {"master": false, "receive": true, "listener": false, "worker": false, "next": null, "queued": []}, "plan": {"pending": [], "batch": [], "failed": [], "tomorrow": [{"key": "New Leaf Research", "broker": "New Leaf Research", "label": "request", "to": "privacy@example.org", "subject": "Data removal request", "body": "Please remove my personal data and confirm the outcome."}, {"key": "Redwood Ledger", "broker": "Redwood Ledger", "label": "request", "to": "privacy@example.org", "subject": "Data removal request", "body": "Please remove my personal data and confirm the outcome."}, {"key": "Cascade Atlas", "broker": "Cascade Atlas", "label": "request", "to": "privacy@example.org", "subject": "Data removal request", "body": "Please remove my personal data and confirm the outcome."}, {"key": "Birchline", "broker": "Birchline", "label": "request", "to": "privacy@example.org", "subject": "Data removal request", "body": "Please remove my personal data and confirm the outcome."}, {"key": "Fern Exchange", "broker": "Fern Exchange", "label": "request", "to": "privacy@example.org", "subject": "Data removal request", "body": "Please remove my personal data and confirm the outcome."}]}, "analytics": {"contacted": 8, "responded": 5, "deleted": 2, "missing": 1, "average": 3, "median": 3, "samples": 5, "today": "2026-12-15", "remaining": 6, "runs": 2, "finish": "2026-12-17"}, "ai": {"model": "Offline example", "endpoint": "offline demo"}};
+const $=s=>document.querySelector(s),id=k=>$('#'+k),sample={"items": [{"ref": "req-20261000", "state": "form", "broker": "Orchid Index", "sent": "2026-12-02", "due": null, "history": ["2026-12-01  Request created", "2026-12-02  Submitted by email", "2026-12-05  Referred to preference form", "2026-12-05  Reply: use_form."], "review": ["form"], "key": "Orchid Index", "thread": {"count": 1, "unread": 1, "last": "2026-12-07T10:13:00+00:00", "subject": "Your privacy request", "sender": "contact@example.org", "notes": 1}, "first": "2026-12-05", "reported": null, "days": 3}, {"ref": "req-20261001", "state": "sent", "broker": "Alder Reach", "sent": "2026-12-02", "due": "2027-01-01", "history": ["2026-12-01  Request created", "2026-12-02  Submitted by email"], "review": [], "key": "Alder Reach", "thread": {"count": 0, "unread": 0, "last": "", "subject": "", "sender": "", "notes": 0}, "first": null, "reported": null, "days": null}, {"ref": "req-20261002", "state": "sent", "broker": "Blue Finch Analytics", "sent": "2026-12-02", "due": "2027-01-01", "history": ["2026-12-01  Request created", "2026-12-02  Submitted by email", "2026-12-06  Message could not be verified"], "review": ["unconfirmed"], "key": "Blue Finch Analytics", "thread": {"count": 0, "unread": 0, "last": "", "subject": "", "sender": "", "notes": 0}, "first": null, "reported": null, "days": null}, {"ref": "req-20261003", "state": "acknowledged", "broker": "Meridian Exchange", "sent": "2026-12-02", "due": "2027-01-01", "history": ["2026-12-01  Request created", "2026-12-02  Submitted by email", "2026-12-05  Receipt acknowledged", "2026-12-05  Reply: received."], "review": [], "key": "Meridian Exchange", "thread": {"count": 1, "unread": 1, "last": "2026-12-05", "subject": "Request received", "sender": "service@example.org", "notes": 0}, "first": "2026-12-05", "reported": null, "days": 3}, {"ref": "req-20261004", "state": "done", "broker": "Oakline Data", "sent": "2026-12-02", "due": null, "history": ["2026-12-01  Request created", "2026-12-02  Submitted by email", "2026-12-05  Broker reported deletion", "2026-12-05  Reply: done."], "review": [], "key": "Oakline Data", "thread": {"count": 1, "unread": 0, "last": "2026-12-05", "subject": "Your records have been removed", "sender": "service@example.org", "notes": 0}, "first": "2026-12-05", "reported": "2026-12-05", "days": 3}, {"ref": "req-20261005", "state": "sent", "broker": "Reed Archive", "sent": "2026-12-02", "due": "2027-01-01", "history": ["2026-12-01  Request created", "2026-12-02  Submitted by email"], "review": [], "key": "Reed Archive", "thread": {"count": 0, "unread": 0, "last": "", "subject": "", "sender": "", "notes": 0}, "first": null, "reported": null, "days": null}, {"ref": "req-20261006", "state": "no_record", "broker": "Holloway Metrics", "sent": "2026-12-02", "due": null, "history": ["2026-12-01  Request created", "2026-12-02  Submitted by email", "2026-12-05  No record found", "2026-12-05  Reply: no_record."], "review": [], "key": "Holloway Metrics", "thread": {"count": 1, "unread": 0, "last": "2026-12-05", "subject": "No matching data", "sender": "service@example.org", "notes": 0}, "first": "2026-12-05", "reported": null, "days": 3}, {"ref": "req-20261007", "state": "done", "broker": "Westpoint Signals", "sent": "2026-12-02", "due": null, "history": ["2026-12-01  Request created", "2026-12-02  Submitted by email", "2026-12-05  Broker reported deletion", "2026-12-05  Reply: done."], "review": [], "key": "Westpoint Signals", "thread": {"count": 1, "unread": 0, "last": "2026-12-05", "subject": "Your records have been removed", "sender": "service@example.org", "notes": 0}, "first": "2026-12-05", "reported": "2026-12-05", "days": 3}], "brokers": [{"name": "Alder Reach", "email": true, "key": "Alder Reach"}, {"name": "Birchline", "email": true, "key": "Birchline"}, {"name": "Blue Finch Analytics", "email": true, "key": "Blue Finch Analytics"}, {"name": "Cascade Atlas", "email": true, "key": "Cascade Atlas"}, {"name": "Evergreen Grid", "email": true, "key": "Evergreen Grid"}, {"name": "Fern Exchange", "email": true, "key": "Fern Exchange"}, {"name": "Holloway Metrics", "email": true, "key": "Holloway Metrics"}, {"name": "Lakewood Archive", "email": true, "key": "Lakewood Archive"}, {"name": "Meridian Exchange", "email": true, "key": "Meridian Exchange"}, {"name": "New Leaf Research", "email": true, "key": "New Leaf Research"}, {"name": "Oakline Data", "email": true, "key": "Oakline Data"}, {"name": "Orchid Index", "email": false, "key": "Orchid Index"}, {"name": "Redwood Ledger", "email": true, "key": "Redwood Ledger"}, {"name": "Reed Archive", "email": true, "key": "Reed Archive"}, {"name": "Westpoint Signals", "email": true, "key": "Westpoint Signals"}], "stats": {"original_requests_sent": 8, "brokers_known": 15, "manual_reviews": 2, "remaining_today": 2, "daily_cap": 5, "pending_emails": 0, "overdue": 0}, "preview": true, "profile": {"name": "Jamie Example", "email": "privacy@example.org", "email2": "lookup@example.org", "country": "United Kingdom", "place": "uk"}, "places": {"uk": "United Kingdom"}, "jobs": [], "events": [], "backups": [], "fingerprint": "example", "config": {"start": 540, "limit": 5}, "details": {"req-20261000": {"subject": "Privacy request", "body": "Please delete the records associated with my account and confirm the result.", "sent": [{"date": "2026-12-02", "subject": "Privacy request", "body": "Please delete the records associated with my account and confirm the result.", "to": "privacy@example.org"}], "incoming": [{"sender": "contact@example.org", "date": "2026-12-05", "subject": "Your privacy request", "body": "You can review your advertising preferences on our website.", "kind": "use_form", "recorded_at": "2026-12-07T10:13:00+00:00"}], "queue": [], "notes": [{"date": "2026-12-07T11:00:00+00:00", "text": "Check whether their preferences page also covers deletion."}], "senderCheck": {"domain": "example.org", "registered": "example.org", "domains": [], "website": false, "reference": false, "classification": "use_form"}, "excerpt": "You can review your advertising preferences on our website."}, "req-20261001": {"subject": "Privacy request", "body": "Please delete the records associated with my account and confirm the result.", "sent": [], "incoming": [], "queue": []}, "req-20261002": {"subject": "Privacy request", "body": "Please delete the records associated with my account and confirm the result.", "sent": [], "incoming": [], "queue": []}, "req-20261003": {"subject": "Privacy request", "body": "Please delete the records associated with my account and confirm the result.", "sent": [{"date": "2026-12-02", "subject": "Privacy request", "body": "Please delete the records associated with my account and confirm the result.", "to": "privacy@example.org"}], "incoming": [{"date": "2026-12-05", "subject": "Request received", "body": "We received your request and will respond after our review.", "sender": "service@example.org", "kind": "received", "read_local": false}], "queue": [], "senderCheck": {"domain": "example.org", "registered": "example.org", "domains": [], "website": false, "reference": false, "classification": "received"}, "excerpt": "We received your request and will respond after our review."}, "req-20261004": {"subject": "Privacy request", "body": "Please delete the records associated with my account and confirm the result.", "sent": [{"date": "2026-12-02", "subject": "Privacy request", "body": "Please delete the records associated with my account and confirm the result.", "to": "privacy@example.org"}], "incoming": [{"date": "2026-12-05", "subject": "Your records have been removed", "body": "We have removed the records associated with your details.", "sender": "service@example.org", "kind": "done", "read_local": true}], "queue": [], "senderCheck": {"domain": "example.org", "registered": "example.org", "domains": [], "website": false, "reference": false, "classification": "done"}, "excerpt": "We have removed the records associated with your details."}, "req-20261005": {"subject": "Privacy request", "body": "Please delete the records associated with my account and confirm the result.", "sent": [], "incoming": [], "queue": []}, "req-20261006": {"subject": "Privacy request", "body": "Please delete the records associated with my account and confirm the result.", "sent": [{"date": "2026-12-02", "subject": "Privacy request", "body": "Please delete the records associated with my account and confirm the result.", "to": "privacy@example.org"}], "incoming": [{"date": "2026-12-05", "subject": "No matching data", "body": "We could not find any matching records.", "sender": "service@example.org", "kind": "no_record", "read_local": true}], "queue": [], "senderCheck": {"domain": "example.org", "registered": "example.org", "domains": [], "website": false, "reference": false, "classification": "no_record"}, "excerpt": "We could not find any matching records."}, "req-20261007": {"subject": "Privacy request", "body": "Please delete the records associated with my account and confirm the result.", "sent": [{"date": "2026-12-02", "subject": "Privacy request", "body": "Please delete the records associated with my account and confirm the result.", "to": "privacy@example.org"}], "incoming": [{"date": "2026-12-05", "subject": "Your records have been removed", "body": "We have removed the records associated with your details.", "sender": "service@example.org", "kind": "done", "read_local": true}], "queue": [], "senderCheck": {"domain": "example.org", "registered": "example.org", "domains": [], "website": false, "reference": false, "classification": "done"}, "excerpt": "We have removed the records associated with your details."}}, "automation": {"master": false, "receive": true, "listener": false, "worker": false, "next": null, "queued": []}, "plan": {"pending": [], "batch": [], "failed": [], "tomorrow": [{"key": "New Leaf Research", "broker": "New Leaf Research", "label": "request", "to": "privacy@example.org", "subject": "Data removal request", "body": "Please remove my personal data and confirm the outcome."}, {"key": "Redwood Ledger", "broker": "Redwood Ledger", "label": "request", "to": "privacy@example.org", "subject": "Data removal request", "body": "Please remove my personal data and confirm the outcome."}, {"key": "Cascade Atlas", "broker": "Cascade Atlas", "label": "request", "to": "privacy@example.org", "subject": "Data removal request", "body": "Please remove my personal data and confirm the outcome."}, {"key": "Birchline", "broker": "Birchline", "label": "request", "to": "privacy@example.org", "subject": "Data removal request", "body": "Please remove my personal data and confirm the outcome."}, {"key": "Fern Exchange", "broker": "Fern Exchange", "label": "request", "to": "privacy@example.org", "subject": "Data removal request", "body": "Please remove my personal data and confirm the outcome."}]}, "analytics": {"contacted": 8, "responded": 5, "deleted": 2, "missing": 1, "average": 3, "median": 3, "samples": 5, "today": "2026-12-15", "remaining": 6, "runs": 2, "finish": "2026-12-17"}, "routingTasks": {"inbox": "Inbox classification", "receipt": "Routine acknowledgements", "refusal": "Complex refusals", "legal": "Legal interpretation", "draft": "Drafting responses", "rewrite": "Rewriting emails"}, "ai": {"model": "Offline example", "endpoint": "offline demo"}};
 const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let data,section='Overview',filter='All',page=0,query='',busy=false,timer;
 const paths={'Overview':'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z','Inbox':'M3 13l4-9h10l4 9v7H3z M3 13h5l2 3h4l2-3h5','Requests':'M3 5h18v14H3z M3 6l9 7 9-7','Review':'M12 3L2 21h20z M12 10v4 M12 17v.2','Outbox':'M3 11l18-8-7 18-3-8z M11 13L21 3','Automation':'M3 12a9 9 0 1 0 18 0a9 9 0 1 0-18 0 M12 6v6l4 3','Directory':'M3 21V4h12v17M15 9h6v12H3M7 8h4M7 12h4M7 16h4','Analytics':'M4 20V9h3v11z M10 20V4h3v16z M16 20V12h3v8z','Activity':'M2 12h5l3-9 4 18 3-9h5','Settings':'M4 7h7m4 0h5M4 17h3m4 0h9M11 4h4v6h-4zM7 14h4v6H7z'};
 const group=r=>r.review.length?'Needs review':({done:'Deletion reported',no_record:'No record',sent:'Waiting',acknowledged:'Waiting',draft:'Draft'}[r.state]||'Other');
 const btn=(label,cmd,val='',cls='')=>`<button type="button" class="${cls}" data-c="${cmd}" data-v="${esc(val)}">${esc(label)}</button>`;
 const note=s=>{id('notice').textContent=s;id('notice').hidden=false;clearTimeout(timer);timer=setTimeout(()=>id('notice').hidden=true,6500)};
-function login(){id('modal').close();id('shell').hidden=true;id('login').hidden=false;id('content').innerHTML='';id('detail').innerHTML='';data=null}
+function login(){id('modal').close();document.title='Sign in · Unlisted';id('shell').hidden=true;id('login').hidden=false;id('content').innerHTML='';id('detail').innerHTML='';data=null}
 async function api(path,body){
  if(sample){if(path==='/api/dashboard')return sample;if(body?.op==='detail')return sample.details[body.ref];throw Error('This demo uses fictional records. Changes are disabled.')}
  let r=await fetch(path,body?{method:'POST',headers:{'Content-Type':'application/json','X-Desk':'1'},body:JSON.stringify(body)}:{});
@@ -58,7 +266,7 @@ async function api(path,body){
 }
 async function guard(fn){if(busy)return;busy=true;try{await fn()}catch(e){if(id('modal').open)alert(e.message);else note(e.message)}finally{busy=false}}
 async function refresh(){data=await api('/api/dashboard');id('login').hidden=true;id('shell').hidden=false;render()}
-function go(name,f='All'){if(name==='Inbox')inboxTab='Active';section=name;filter=f;page=0;query='';render()}
+function go(name,f='All'){if(name==='Inbox')inboxTab='Active';section=name;filter=f;page=0;query='';render();id('menu').setAttribute?.('aria-expanded','false');id('title').focus?.({preventScroll:true});globalThis.scrollTo?.(0,0)}
 const time=x=>String(Math.floor(x/60)).padStart(2,'0')+':'+String(x%60).padStart(2,'0');
 const stamp=x=>String(x||'').replace('T',' ').slice(0,19);
 function activity(){
@@ -67,21 +275,54 @@ function activity(){
  return list.reverse().sort((a,b)=>b.date.localeCompare(a.date))
 }
 function events(max){return activity().slice(0,max).map(x=>`<div class="event"><time>${esc(stamp(x.date))}</time>${esc(x.text)} ${x.ref?btn(x.ref,'open',x.ref,'link'):''}</div>`).join('')||'<p>No activity recorded yet.</p>'}
+const glyph=(name)=>`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${paths[name]||name}"/></svg>`;
+const menus=[['Workspace',['Overview','Inbox','Review','Outbox']],['Campaign',['Requests','Directory','Analytics','Activity']],['Manage',['Automation','Settings']]];
+const monogram=name=>`<span class="avatar" aria-hidden="true">${esc(name.trim().split(/\s+/).slice(0,2).map(x=>x.charAt(0)).join('').toUpperCase())}</span>`;
+const checkPath='M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0 M8 12l3 3 5-6';
 function overview(){
- let s=data.stats,sets=[['Requests sent',s.original_requests_sent,s.brokers_known+' directory entries','Sent'],['Needs review',s.manual_reviews,'Manual checks','Needs review'],['Deletion reported',data.items.filter(r=>r.state==='done').length,'Broker responses','Deletion reported'],['Daily allowance',s.remaining_today+' / '+s.daily_cap,'Attempts left today','Settings']];
- let groups=['Waiting','Needs review','Deletion reported','No record','Draft','Other'].map((g,i)=>({g,n:data.items.filter(r=>group(r)===g).length,color:['#33998a','#efa846','#65a1e1','#a89ad4','#9aaeb0','#bb7979'][i]})).filter(x=>x.n);
- return `<div class="stats">${sets.map(([title,val,caption,cmd])=>`<button class="stat" data-c="metric" data-v="${cmd}"><span>${title}</span><strong>${val}</strong><small>${caption}</small></button>`).join('')}</div>
- <div class="grid"><div class="card"><h2>Campaign progress</h2><p>${data.items.length} requests · Each request appears once, with reviews shown first.</p>
- <div class="segment">${groups.map(x=>`<span style="flex:${x.n};background:${x.color}"></span>`).join('')}</div>
- <div class="legend">${groups.map(x=>`<button data-c="metric" data-v="${x.g}"><i class="dot" style="background:${x.color}"></i>${x.g}<b>${x.n}</b></button>`).join('')}</div></div>
- <div class="card"><div class="spread"><h2>Latest activity</h2>${btn('View all →','nav','Activity','link')}</div>${events(2)}</div></div>
- <div class="card table"><div class="spread"><h2>Needs review</h2>${btn('All requests →','nav','Requests','link')}</div>${table(data.items.filter(r=>r.review.length).slice(0,6),false)}</div>`
+ const s=data.stats, reviews=data.items.filter(r=>r.review.length), a=data.automation;
+ const metrics=[
+ ['Requests sent',s.original_requests_sent,s.brokers_known+' brokers in directory','Sent','Outbox'],
+ ['Needs review',s.manual_reviews,'Open review queue','Review','Review'],
+ ['Deletion reported',data.items.filter(r=>r.state==='done').length,'Reported by brokers','Deletion reported',checkPath],
+ ['Daily allowance',s.remaining_today+' / '+s.daily_cap,'Attempts remaining','Automation','Automation']];
+ let offset=0;
+ const groups=['Waiting','Needs review','Deletion reported','No record','Draft','Other'].map((g,i)=>{
+  const n=data.items.filter(r=>group(r)===g).length, start=offset;
+  offset+=n*100/(data.items.length||1);
+  return {g,n,start,end:offset,color:['#608bec','#edaa45','#24b496','#a18cea','#9eb1bf','#cf7282'][i]}
+ }).filter(x=>x.n);
+ const ring=groups.length?'conic-gradient('+groups.map(x=>x.color+' '+x.start+'% '+x.end+'%').join(',')+')':'var(--rule)';
+ return `<div class="stats">${metrics.map(([label,val,hint,cmd,icon])=>`<button class="stat" data-c="${['Review','Automation'].includes(cmd)?'nav':'metric'}" data-v="${cmd}"><span><i>${glyph(icon)}</i>${label}</span><strong>${val}</strong><small>${hint}</small></button>`).join('')}</div>
+ <div class="board">
+ <section class="card"><div class="spread"><h2>Campaign progress</h2>${btn('Analytics →','nav','Analytics','link')}</div>
+ <div class="distribution"><div class="ring" style="background:${ring}"><div><strong>${data.items.length}</strong>Requests</div></div>
+ <div class="legend">${groups.map(x=>`<button data-c="metric" data-v="${x.g}"><i class="dot" style="background:${x.color}"></i>${x.g}<b>${x.n}</b></button>`).join('')||'<p>No requests yet.</p>'}</div></div></section>
+ <section class="card"><div class="spread"><h2>Needs review</h2>${btn('View all →','nav','Review','link')}</div>
+ ${reviews.slice(0,4).map(r=>`<button class="queueRow" data-c="open" data-v="${esc(r.ref)}">${monogram(r.broker)}<span>${esc(r.broker)}<small>${esc(r.ref)}</small></span><span class="pill warm">${esc(advice(r)[0])}</span>›</button>`).join('')||'<div class="empty">'+glyph(checkPath)+' No requests need review.</div>'}</section>
+ <section class="card"><div class="spread"><h2>Latest activity</h2>${btn('View all →','nav','Activity','link')}</div>${events(4)}</section>
+ <section class="card"><div class="spread"><h2>Mail delivery</h2>${btn('Automation →','nav','Automation','link')}</div>
+ ${monitor(a)}
+ <div class="event spread">Daily dispatch · London<b>${time(data.config.start+15)}</b></div>
+ <div class="event spread">Queued emails${btn(s.pending_emails+' in Outbox →','nav','Outbox','link')}</div>
+ <div class="event spread">Overdue requests<b>${s.overdue}</b></div></section></div>`
+}
+const panels={};
+function panelSet(scope,entries){
+ const selected=entries.some(([k])=>k===panels[scope])?panels[scope]:entries[0][0];
+ return `<div class="subnav" role="group" aria-label="${scope} sections">${entries.map(([key,label])=>`<button type="button" data-scope="${scope}" data-panel="${key}" aria-pressed="${key===selected}">${label}</button>`).join('')}</div>`+
+ entries.map(([key,label,html])=>`<section aria-label="${label}" data-pane="${scope}-${key}" ${key===selected?'':'hidden'}>${html}</section>`).join('')
+}
+function switchPane(scope,key){
+ panels[scope]=key;
+ document.querySelectorAll('[data-scope="'+scope+'"]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.panel===key)));
+ document.querySelectorAll('[data-pane^="'+scope+'-"]').forEach(p=>p.hidden=p.dataset.pane!==scope+'-'+key)
 }
 function table(rows,dir){
  let headers=dir?['Broker','Contact','Campaign','']:['Broker','Status','Sent','Due',''];
  return `<div class="line labels ${dir?'dir':''}">${headers.map(h=>'<span>'+h+'</span>').join('')}</div>`+(rows.map(r=>dir?
- `<button class="line dir" data-c="broker" data-v="${esc(r.key)}"><b>${esc(r.name)}</b><span>${r.email?'Email listed':'No email'}</span><span class="pill ${r.excluded?'warm':''}">${r.excluded?'Excluded':'Listed'}</span><span>›</span></button>`:
- `<button class="line" data-c="open" data-v="${esc(r.ref)}"><span><b>${esc(r.broker)}</b><small>${esc(r.ref)}</small></span><span><span class="pill ${r.review.length?'warm':''}">${group(r)}</span>${r.review.length?'<small>'+esc(r.review.join(', ').replaceAll('_',' '))+'</small>':''}</span><small>${esc(r.sent||'—')}</small><small>${esc(r.due||'—')}</small><span>›</span></button>`).join('')||'<div class="empty">No matching records.</div>')
+ `<button class="line dir" data-c="broker" data-v="${esc(r.key)}"><span class="identity">${monogram(r.name)}<b>${esc(r.name)}</b></span><span>${r.email?'Email listed':'No email'}</span><span class="pill ${r.excluded?'warm':''}">${r.excluded?'Excluded':'Listed'}</span><span>›</span></button>`:
+ `<button class="line" data-c="open" data-v="${esc(r.ref)}"><span class="identity">${monogram(r.broker)}<span><b>${esc(r.broker)}</b><small>${esc(r.ref)}</small></span></span><span><span class="pill ${r.review.length?'warm':''}">${group(r)}</span>${r.review.length?'<small>'+esc(r.review.join(', ').replaceAll('_',' '))+'</small>':''}</span><small>${esc(r.sent||'—')}</small><small>${esc(r.due||'—')}</small><span>›</span></button>`).join('')||'<div class="empty">No matching records.</div>')
 }
 function list(){
  const dir=section==='Directory',items=(dir?data.brokers:data.items).filter(r=>{
@@ -96,9 +337,12 @@ function render(){
  let s=data.stats,j=s.last_job;
  id('mode').textContent=sample?'Interactive demo':data.preview?'Preview · Local copy':'Personal campaign';
  id('title').textContent=section==='Overview'?'Removal requests':section;
- id('nav').innerHTML=Object.entries(paths).map(([n,path])=>`<button data-c="nav" data-v="${n}" class="${section===n?'active':''}"><svg viewBox="0 0 24 24"><path d="${path}"/></svg>${n}${n==='Inbox'?'<i>'+data.items.filter(r=>r.thread.unread&&inTab(r,'Active')).length+'</i>':n==='Review'?'<i>'+s.manual_reviews+'</i>':''}</button>`).join('');
- id('banner').innerHTML=`<span class="pill ${s.delivery_paused?'warm':''}">${s.delivery_paused?'Delivery blocked':s.automatic_mode?'Sending enabled':'Sending off'}</span> &nbsp; ${sample?'Fictional examples • No live data':data.preview?'Setup mode · Sending locked':j?esc('Last job '+stamp(j.started)+' • '+j.stage):'No worker activity recorded'}`;
- if(data.updates?.available)id("banner").innerHTML+=" "+btn("Update available · v"+data.updates.latest,"nav","Settings");
+ document.title=section+' · Unlisted';
+ const counts={Inbox:data.items.filter(r=>r.thread.unread&&inTab(r,'Active')).length,Review:s.manual_reviews,Outbox:s.pending_emails};
+ id('nav').innerHTML=menus.map(([label,items])=>'<div class="navLabel">'+label+'</div>'+items.map(n=>
+  `<button data-c="nav" data-v="${n}" ${section===n?'aria-current="page" class="active"':''}>${glyph(n)}${n}${counts[n]?'<i>'+counts[n]+'</i>':''}</button>`).join('')).join('');
+ id('banner').innerHTML=`<button data-c="nav" data-v="Automation" class="state ${s.delivery_paused?'warm':s.automatic_mode?'live':''}">${s.delivery_paused?'Delivery blocked':s.automatic_mode?'Sending enabled':'Sending off'}</button><span>${sample?'Fictional examples · No live data':data.preview?'Setup mode · Sending locked':j?esc('Last job '+stamp(j.started)+' · '+j.stage):'No worker activity recorded'}</span>`;
+ if(data.updates?.available)id("banner").innerHTML+=" "+btn("Update available · v"+esc(data.updates.latest),"updates");
  id('foot').textContent=s.pending_emails+' outgoing emails queued · '+s.overdue+' overdue · Europe/London';
  if(section==='Overview')id('content').innerHTML=(data.preview&&!sample&&!data.items.length?'<div class="card actions"><h2>Set up your campaign</h2><p>Save your personal details, verify a dedicated Gmail account and refresh the directory in Settings. Run the activation command in the installation guide to start inbox monitoring. Sending stays off.</p>'+btn('Open settings','nav','Settings','primary')+'</div>':'')+overview();
  else if(section==='Inbox'||section==='Review')mailbox();
@@ -145,7 +389,7 @@ function routingPanel(){
  const models=Object.entries(savedModels());
  const pick=(val,none)=> (none?'<option value="">None</option>':'')+models.map(([k,p])=>`<option value="${esc(k)}" ${val===k?'selected':''}>${esc(p.name+' · '+p.model)}</option>`).join('');
  return `<div class="card" id="routing"><div class="spread"><h2>AI routing</h2><span class="pill">${models.length} saved</span></div>
- <p>Use the provider form above to save more models. Each test uses fictional text for compatible gateways or checks local availability for Ollama.</p>
+ <p>Use the AI provider tab to save more models. Each test uses fictional text for compatible gateways or checks local availability for Ollama.</p>
  ${models.map(([k,p])=>`<div class="event"><div class="spread"><b>${esc(p.name)} · ${esc(p.model)}</b><div class="flex">${btn('Test','aiCheckSaved',k)}${k==='default'?'':btn('Remove','aiRemove',k)}</div></div><small>${p.provider==='openai'?'OpenAI compatible':'Ollama'} · ${esc(p.endpoint)}</small></div>`).join('')}
  <p id="routeStatus" role="status"></p>
  <p>Local only requires native Ollama for both choices. A temporary outage or rate limit permits one fallback. Without a fallback, the task stops. Use trusted servers.</p>
@@ -185,6 +429,7 @@ async function routeAction(c,v){
   if(!confirm('Use these models for future tasks? Selected fallback providers can receive the same excerpts. Background analysis uses these routes without preview when enabled. Saving resets pending analyses.'))return;
   await change(c,{routes,destination})
  }
+ if(c==='aiAdd'&&id('routing'))switchPane('Settings','routes');
  id('routing')?.scrollIntoView({block:'start'})
 }
 document.addEventListener('change',e=>{
@@ -379,7 +624,7 @@ function downloadCSV(){
  link.download='unlisted-'+data.analytics.today+'.csv';link.click();setTimeout(()=>URL.revokeObjectURL(link.href),30000)
 }
 function releases(){
- const u=data.updates||{current:'0.17.0'};
+ const u=data.updates||{current:'0.18.0'};
  return `<div class="card"><div class="spread"><h2>Software updates</h2><span class="pill">Installed v${esc(u.current)}</span></div>
  <p>${u.failed?'Check failed. Try again later. ':''}${u.available?'Update available · v'+esc(u.latest):u.latest&&!u.failed?'Up to date':!u.checked?'No checks yet':''} ${u.checked?' · '+esc(stamp(u.checked)):''}</p>
  <div class="flex">${btn('Check now','checkRelease')}${btn(u.automatic?'Disable daily checks':'Enable daily checks','watchRelease',u.automatic?'off':'on')}<a style="color:var(--accent)" href="https://github.com/erbmur/unlisted-app/releases/latest" target="_blank" rel="noreferrer">View release ↗</a></div>
@@ -405,7 +650,7 @@ function notifications(){
 }
 function settings(){
  let p=data.profile,c=data.config;
- return `<details class="card" style="padding:18px 21px;margin-bottom:16px"><summary>Account · Change password</summary>
+ const account=`<details class="card"><summary>Account · Change password</summary>
  <form data-op="password" style="max-width:530px">
  <input type="hidden" name="username" autocomplete="username" value="admin">
  <p>Change the admin dashboard login. All devices will need to sign in again. Gmail and MCP credentials stay the same.</p>
@@ -413,17 +658,26 @@ function settings(){
  ${field('new','New password · 15–256 characters','','password','autocomplete="new-password" required')}
  ${field('confirm','Confirm new password','','password','autocomplete="new-password" required')}
  <div class="flex"><button class="primary" ${sample?'disabled':''}>Change password</button><button type="button" id="showPasswords">Show passwords</button></div>
- </form></details><div class="pair"><form data-op="profile" class="card"><h2>Personal details</h2><p>Only unsent letters are rewritten. Changing details creates a snapshot.</p>
+ </form></details>`;
+ const profile=`<div class="pair"><form data-op="profile" class="card"><h2>Personal details</h2><p>Only unsent letters are rewritten. Changing details creates a snapshot.</p>
  ${field('name','Full name',p.name)}${field('email','Reply-only Gmail account',p.email,'email')}${field('email2','Lookup email addresses, comma-separated',p.email2)}
  ${field('city','City',p.city)}${field('region','Region',p.region)}${field('country','Country',p.country)}
  <label>Jurisdiction<select name="place" required><option value="">Select a jurisdiction</option>${Object.entries(data.places).map(([k,v])=>`<option value="${esc(k)}" ${p.place===k?'selected':''}>${esc(v)}</option>`).join('')}</select></label>
  <button ${data.preview?'':'disabled'}>Save profile</button></form>
- <div><div class="card"><h2>Daily schedule</h2><p>Prepare at ${time(c.start)} · Limit ${c.limit}</p>${btn('Manage automation','nav','Automation')}</div>
+ <div><div class="card"><h2>Daily schedule</h2><p>Prepare at ${time(c.start)} · Limit ${c.limit}</p>${btn('Manage automation','schedule')}</div>
  <form data-op="gmail" class="card" style="margin-top:16px"><h2>Gmail</h2><p>${data.connection?'Last verified '+esc(stamp(data.connection.date)):data.gmail?'Key stored • Test needed':'No key configured'}</p>
  ${data.preview?field('password','App password (leave blank to retest)','','password','autocomplete="new-password"')+'<p>Uses SMTP and IMAP login only. Stores the key on this host after success. Use HTTPS or an SSH tunnel.</p><button>Test and save</button>':btn('Check inbox','sync')}</form></div></div>
- <div class="pair"><div class="card"><h2>Snapshots</h2><p>Local records, including correspondence. Credentials are separate.</p>${btn('Create snapshot','backup')}${data.backups.map(x=>`<div class="event spread"><small>${esc(x)}</small>${data.preview?btn('Restore','restore',x):''}</div>`).join('')}</div>
- <div class="card"><h2>System</h2><p>Unlisted 0.17.0 · Read-only MCP and report key</p><code>SHA-256 · ${esc(data.fingerprint)}</code><div class="flex actions">${btn('Rotate key','rotate')}${btn('Refresh directory','refresh')}</div><p>Refreshing the registry may change brokers and draft recipients.</p></div></div>
- ${releases()}${aiSettings()}${routingPanel()}${notifications()}<div class="card"><h2>Mailbox jobs</h2>${data.jobs.length?data.jobs.map(x=>'<details><summary>'+esc(stamp(x.started)+' • '+x.stage)+'</summary><pre>'+esc(JSON.stringify(x,null,2))+'</pre></details>').join(''):'No jobs recorded in this instance.'}</div>`
+ `;
+ const system=`<div class="pair"><div class="card"><h2>Snapshots</h2><p>Local records, including correspondence. Credentials are separate.</p>${btn('Create snapshot','backup')}${data.backups.map(x=>`<div class="event spread"><small>${esc(x)}</small>${data.preview?btn('Restore','restore',x):''}</div>`).join('')}</div>
+ <div class="card"><h2>System</h2><p>Unlisted 0.18.0 · Read-only MCP and report key</p><code>SHA-256 · ${esc(data.fingerprint)}</code><div class="flex actions">${btn('Rotate key','rotate')}${btn('Refresh directory','refresh')}</div><p>Refreshing the registry may change brokers and draft recipients.</p></div></div>
+ <div class="card"><h2>Mailbox jobs</h2>${data.jobs.length?data.jobs.map(x=>'<details><summary>'+esc(stamp(x.started)+' • '+x.stage)+'</summary><pre>'+esc(JSON.stringify(x,null,2))+'</pre></details>').join(''):'No jobs recorded in this instance.'}</div>`;
+ return panelSet('Settings',[
+  ['profile','Profile & Gmail',profile+account],
+  ['models','AI provider',aiSettings()],
+  ['routes','AI routing',routingPanel()||'<div class="card"><h2>AI routing</h2><p>Save a default connection before assigning models to tasks.</p>'+btn('Set up AI provider','aiSettings')+'</div>'],
+  ['alerts','Notifications',notifications()],
+  ['system','System & backups',releases()+system]
+ ])
 }
 function show(html){id('detail').innerHTML=html;if(!id('modal').open)id('modal').showModal();id('modal').scrollTop=0}
 function contactPanel(key,info,d=null,ref=''){
@@ -538,8 +792,8 @@ function mailbox(){
  const label=inbox?'Matched conversations':'Manual reviews';
  const help=inbox?'Up to ten incoming messages per request. Read status is local to Unlisted. Dates show when messages were saved.':'Open a request to check the evidence and add a private note. Clearing a review does not close a request.';
  id('content').innerHTML='<div class="card table mail"><div class="spread"><div><h2>'+label+'</h2><p>'+help+'</p></div>'+
- (inbox&&!data.preview?btn('Sync inbox','sync'):'')+'</div>'+
- (inbox?'<div class="flex actions">'+['Active','Action required','Completed','All'].map(t=>btn(t+' · '+data.items.filter(r=>inTab(r,t)).length,'bucket',t,t===inboxTab?'primary':'')).join('')+'</div>':'')+'<div class="spread"><input type="search" id="search" aria-label="Search conversations" placeholder="Broker, reference, sender or latest subject" value="'+esc(query)+'"><select id="filter" aria-label="Filter conversations">'+choices.map(x=>'<option '+(x===filter?'selected':'')+'>'+esc(x)+'</option>').join('')+'</select></div><div id="list"></div></div>';
+ (inbox&&!data.preview?btn('Sync inbox','sync','','primary'):'')+'</div>'+
+ (inbox?'<div class="flex buckets">'+['Active','Action required','Completed','All'].map(t=>btn(t+' · '+data.items.filter(r=>inTab(r,t)).length,'bucket',t,t===inboxTab?'primary':'')).join('')+'</div>':'')+'<div class="spread"><input type="search" id="search" aria-label="Search conversations" placeholder="Broker, reference, sender or subject" value="'+esc(query)+'"><select id="filter" aria-label="Filter conversations">'+choices.map(x=>'<option '+(x===filter?'selected':'')+'>'+esc(x)+'</option>').join('')+'</select></div><div id="list"></div></div>';
  id('search').oninput=e=>{query=e.target.value;page=0;mailRows()};
  id('filter').onchange=e=>{filter=e.target.value;page=0;mailRows()};
  mailRows()
@@ -557,7 +811,7 @@ function mailRows(){
  page=Math.max(0,Math.min(page,Math.ceil(rows.length/12)-1));
  id('list').innerHTML=(rows.slice(page*12,page*12+12).map(r=>{
   const t=r.thread,action=r.review.length?advice(r)[0]:r.state==='acknowledged'?'Acknowledged · Waiting':group(r);
-  return '<button type="button" class="thread" data-c="open" data-v="'+esc(r.ref)+'"><span><b>'+esc(r.broker)+'</b><small>'+esc(r.ref)+(t.notes?' · '+t.notes+' notes':'')+'</small></span>'+
+  return '<button type="button" class="thread" data-c="open" data-v="'+esc(r.ref)+'"><span class="identity">'+monogram(r.broker)+'<span><b>'+esc(r.broker)+'</b><small>'+esc(r.ref)+(t.notes?' · '+t.notes+(t.notes===1?' note':' notes'):'')+'</small></span></span>'+
    '<span><span class="subject">'+esc(t.count?t.subject||'No subject':'No saved message')+'</span><small>'+esc(t.count?t.sender:'Check Gmail using the reference')+'</small></span>'+
    '<span><span class="pill '+(r.review.length?'warm':'')+'">'+esc(action)+'</span>'+(r.held&&['sent','acknowledged'].includes(r.state)?'<small>Reminder held</small>':'')+'<small>'+esc(stamp(t.last))+'</small>'+(r.aiLabel&&r.aiLabel.status!=='dismissed'?'<small>AI · '+(r.aiLabel.status==='failed'?'Analysis failed':esc(aiName(r.aiLabel.category))+' · '+esc(r.aiLabel.status))+'</small>':'')+'</span>'+
    '<span>'+(t.unread?'<span class="pill">'+t.unread+' unread</span>':'›')+'</span></button>'
@@ -620,23 +874,26 @@ async function openRow(ref){
   const actions=m.approved?btn('Revoke approval','revoke',ref):/^(answer-|final-notice)/.test(m.label)?data.preview?'<p>Approvals are locked in preview.</p>':btn('Approve for next dispatch','approve',ref+':'+m.hash)+' '+btn('Reject reply','reject',ref+':'+m.hash,'danger'):'';
   return letter(m,'Queued · '+m.label+(m.approved?' · Approved':''),blocked?'':editButton(m)+actions)
  }).join('');
- show('<small>'+esc(ref)+'</small><h2>'+esc(r.broker)+'</h2><p>'+esc(r.state)+' · Sent '+esc(r.sent||'—')+' · Due '+esc(r.due||'—')+'</p>'+
+ panels.Request='conversation';
+ show('<small>'+esc(ref)+'</small><h2>'+esc(r.broker)+'</h2><p>'+esc(({done:'Deletion reported',no_record:'No record',acknowledged:'Acknowledged',form:'Form requested',sent:'Sent'})[r.state]||r.state.replaceAll('_',' '))+' · Sent '+esc(r.sent||'—')+' · Due '+esc(r.due||'—')+'</p>'+
  (d.ticket?'<p>Broker reference · <code>'+esc(d.ticket)+'</code></p>':'')+
  (['sent','acknowledged'].includes(r.state)?'<p>'+(r.state==='acknowledged'?'Acknowledged · Waiting for the broker. ':'')+(d.held?'Reminder held. '+(data.recover?.includes(ref)?'Restore eligibility under Automation → Reply processing.':'Check the review and delivery settings.'):'No review hold on reminders. Daily limits and sending settings apply.')+'</p>':'')+
  (r.review.length?'<div class="guidance"><b>'+esc(title)+'</b><p>'+esc(tip)+'</p><small>'+esc(r.review.join(' · ').replaceAll('_',' '))+'</small></div>':'')+
  '<div class="flex actions">'+(d.incoming.length?btn(unread?'Mark read':'Mark unread',unread?'read':'unread',ref):'')+
  (blocked?'':(r.review.length?btn('Close review','resolve',ref):r.resolved?btn('Reopen review','reopen',ref):'')+(r.state==='form'?btn('Record form submission','form',ref):''))+btn('Broker details','broker',r.key)+'</div>'+
- contactPanel(r.key,d.contact,d,ref)+
- (d.url?'<p>Directory website or policy page</p><code>'+esc(d.url)+'</code>':'')+
- '<h3>Conversation</h3><p>Newest saved messages first · All times are local to London.</p>'+timeline(d,r)+
+ panelSet('Request',[['conversation','Conversation',
+
+ '<p>Newest first · London time</p>'+timeline(d,r)+aiPanel(d,ref)+(queued?'<h3>Outbox</h3>'+queued:'')],
+ ['outcome','Actions',
  '<div id="stepPanel" data-ref="'+esc(ref)+'">'+stepPanel(d,r,blocked)+'</div>'+
- outcomePanel(d,r,blocked)+aiPanel(d,ref)+
- (queued?'<h3>Outbox</h3>'+queued:'')+
+ outcomePanel(d,r,blocked)+contactPanel(r.key,d.contact,d,ref)+
+ (d.url?'<p>Directory website or policy page</p><code>'+esc(d.url)+'</code>':'')],
+ ['notes','Notes & history',
  '<h3>Private notes</h3><p>Stored with this campaign and its backups. Never included in outgoing letters or MCP.</p>'+
  (d.notes||[]).slice().reverse().map(n=>'<div class="event"><small>'+esc(stamp(n.date))+'</small><div class="note">'+esc(n.text)+'</div></div>').join('')+
  '<form data-op="note"><input type="hidden" name="ref" value="'+esc(ref)+'"><label>Review note<textarea name="text" maxlength="1000" required rows="3" placeholder="What did you check? What still needs doing?"></textarea></label><button '+(sample?'disabled':'')+'>Save note</button></form>'+
  ((d.versions||[]).length?'<h3>Earlier reply drafts</h3>'+d.versions.slice().reverse().map(x=>letter(x,x.action+' · '+stamp(x.date))).join(''):'')+
- '<h3>History</h3>'+r.history.slice().reverse().map(h=>'<div class="event">'+esc(h)+'</div>').join(''))
+ '<h3>History</h3>'+r.history.slice().reverse().map(h=>'<div class="event">'+esc(h)+'</div>').join('')]]))
 }
 const prompts={reject:'Set this reply aside without sending it?',run:'Send these emails through Gmail now?',prepare:'Create real drafts for review? Sending stays paused.',form:'Record a form you already submitted? This updates the tracking deadline. No form is submitted here.',resolve:'Close this review? This does not confirm deletion or release a sending hold.',approve:'Queue this exact reply for the next enabled dispatch?',rotate:'Replace the key? Existing MCP and report clients will stop working.',enable:'Permit real Gmail submissions at the scheduled time?',restore:'Replace local records with this snapshot? Your current records will be backed up.',refresh:'Refresh from public registries? This can change contact addresses.',profile:'Save these details and regenerate pending letters?',exclude:'Change this broker’s inclusion in future automatic sends?'};
 async function change(op,vals={}){
@@ -657,11 +914,17 @@ async function change(op,vals={}){
  let result=await api('/api/action',{op,...vals});
  id('modal').close();
  await refresh();
- if(['note','read','unread'].includes(op))return openRow(vals.ref);
+ if(['note','read','unread'].includes(op)){await openRow(vals.ref);if(op==='note')switchPane('Request','notes');return}
  if(result.token)show('<h2>New read-only key</h2><p>Copy it now. Update your MCP clients.</p><pre>'+esc(result.token)+'</pre>');
  else note(result.message||'Updated')
 }
 document.addEventListener('click',e=>{
+ const tab=e.target.closest('[data-scope]');
+ if(tab){
+  switchPane(tab.dataset.scope,tab.dataset.panel);
+  if(tab.dataset.scope==='Request'&&tab.parentElement.offsetTop<id('modal').scrollTop+30)tab.parentElement.scrollIntoView({block:'start'});
+  return
+ }
  if(e.target.id==='showPasswords'){
    const fields=e.target.form.elements,show=fields.namedItem('current').type==='password';
    for(const field of ['current','new','confirm'])fields.namedItem(field).type=show?'text':'password';
@@ -709,7 +972,12 @@ document.addEventListener('click',e=>{
  if(c==='run'){let [day,hash]=v.split(':');return change(c,{day,hash})}
  if(c==='reload')return refresh();
  if(c==='csv')return downloadCSV();
+ if(c==='approvals'){panels.Outbox='approvals';return go('Outbox')}
+ if(c==='updates'){panels.Settings='system';return go('Settings')}
+ if(c==='permissions'||c==='schedule'){panels.Automation=c;return go('Automation')}
  if(c==='aiSettings'){
+  if(section==='Settings'&&!id('modal').open)return switchPane('Settings','models');
+  panels.Settings='models';
   id('modal').close();go('Settings');id('aiSettings').scrollIntoView({block:'center'});return
  }
  if(c==='aiPreview'){
@@ -746,8 +1014,8 @@ document.addEventListener('click',e=>{
   calMonth=v==='0'?data.analytics.today.slice(0,7):isoDay(d).slice(0,7);calDate='';return render()
  }
  if(c==='bucket'){inboxTab=v;filter='All';page=0;query='';return mailbox()}
- if(c==='nav')return go(v);
- if(c==='metric')return v==='Settings'?go(v):go('Requests',v);
+ if(c==='nav'){if(v==='Outbox')panels.Outbox='queue';if(v==='Automation'&&a.closest('#banner,.stats'))panels.Automation='schedule';return go(v)}
+ if(c==='metric')return go('Requests',v);
  if(c==='page'){page+=Number(v);return section==='Inbox'||section==='Review'?mailRows():list()}
  if(c==='open')return openRow(v);
  if(c==='contact'){
@@ -776,6 +1044,10 @@ id('modal').onclose=()=>{
  if(!id('modal').open){editing=null;if(id('editBody'))id('detail').textContent=''}
  if(!id('modal').open&&id('aiPaste'))id('detail').textContent='';
 };
+id('menu').onclick=()=>id('menu').setAttribute('aria-expanded',String(id('menu').getAttribute('aria-expanded')!=='true'));
+document.addEventListener('keydown',e=>{
+ if(e.key==='Escape'&&id('menu').getAttribute('aria-expanded')==='true'){id('menu').setAttribute('aria-expanded','false');id('menu').focus()}
+});
 id('refresh').onclick=()=>guard(refresh);
 id('logout').onclick=()=>guard(async()=>{if(sample){note('Offline demo');return}await api('/logout',{});login()});
 function theme(t){document.documentElement.dataset.theme=t==='system'?(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'):t;id('theme').textContent={dark:'☾ Dark',light:'☀ Light',system:'◐ System'}[t];id('theme').dataset.choice=t}
@@ -788,7 +1060,7 @@ function processingPanel(){
  return `<form class="card" data-op="processing"><h2>Reply processing</h2>
  <label>Campaign decisions<select name="level">${['manual','assisted','autonomous'].map((v,i)=>`<option value="${v}" ${v===mode?'selected':''}>${['Manual · review incoming replies','Assisted · handle routine receipts','Autonomous · also settle verified outcomes'][i]}</option>`).join('')}</select></label>
  <p>Assisted keeps the original deadline for authenticated receipts, progress reports and out-of-office replies. Autonomous also closes clear, verified deletion and no-record reports. Bounces remain delivery events.</p>
- <p>AI is optional. Automatic AI labels can acknowledge a verified, ambiguous reply in Autonomous mode. Outgoing AI replies have separate permissions below.</p>
+ <p>AI is optional. Automatic AI labels can acknowledge a verified, ambiguous reply in Autonomous mode. Outgoing AI replies have separate permissions under AI replies.</p>
  ${refs.length?`<h3>Previously acknowledged</h3><p>These requests still have an old receipt hold. Restore scheduled reminders only for requests you verified. Overdue reminders may be sent at the next enabled dispatch.</p>
  ${refs.map(ref=>btn(data.items.find(x=>x.ref===ref)?.broker||ref,'open',ref)).join(' ')}
  <label><input type="checkbox" name="recover" value="${esc(data.recoverKey)}"> Restore reminder eligibility for these ${refs.length} requests</label>`:''}
@@ -798,7 +1070,7 @@ function processingPanel(){
 function permissionsPanel(){
  const p=data.replyPolicy||{mode:'draft',delay:60};
  return `<form class="card" data-op="replySettings">
- <div class="spread"><h2>AI replies</h2>${btn('View approvals','nav','Outbox')}</div>
+ <div class="spread"><h2>AI replies</h2>${btn('View approvals','approvals')}</div>
  <p>Saving permissions cancels all queued AI replies. Existing sending limits and dispatch times apply.</p>
  <div class="pair"><label>Reply permissions<select name="mode">
  ${[['draft','Draft only'],['approval','Approval required'],['automatic','Automatic · opt-out clarification only']].map(([k,n])=>'<option value="'+k+'" '+(p.mode===k?'selected':'')+'>'+n+'</option>').join('')}</select></label>
@@ -819,7 +1091,7 @@ function approvalPanel(rows=[]){
    ${x.queued?btn('Cancel reply','replyCancel',x.token,'danger'):
    '<label class="flex"><input type="checkbox" name="grant" style="width:auto" value="'+esc(x.token)+'"> Select for approval</label>'+btn('Approve reply','replyApprove',x.token,'primary')}</div></div>`
  }).join('');
- return `<div class="card"><div class="spread"><h2>AI reply approvals</h2>${btn('Reply permissions','nav','Automation')}</div>
+ return `<div class="card"><div class="spread"><h2>AI reply approvals</h2>${btn('Reply permissions','permissions')}</div>
  <p>${on?'Check each recipient, subject and body. Editing an approved reply revokes its approval. Only authenticated replies to the original address qualify.':'Draft only. Enable approvals in Automation to review eligible replies here.'}</p>
  ${list||'<small>No eligible replies.</small>'}
  ${rows.some(x=>!x.queued)?btn('Approve selected','replyApprove','','primary'):''}</div>`
@@ -847,7 +1119,7 @@ function housePanel(){
 
 function automation(){
  const a=data.automation,c=data.config,s=data.stats;
- return '<div class="pair"><div class="card"><h2>Automation</h2><p>Background services · Europe/London</p><div id="signals">'+monitor(a)+'</div>'+
+ const schedule='<div class="pair"><div class="card"><h2>Mail controls</h2><p>Background services · Europe/London</p><div id="signals">'+monitor(a)+'</div>'+
  (data.preview?'<p>Finish setup to activate the worker. You can still save a schedule and run a simulation.</p>':
  '<div class="event spread">Master '+btn(a.master?'Stop automation':'Resume automation',a.master?'stop':'resume')+'</div>'+
  '<div class="event spread">Inbox listener '+btn(a.receive?'Turn off':'Turn on',a.receive?'mute':'receive')+'</div>'+
@@ -855,9 +1127,16 @@ function automation(){
  '<p>Stopping automation also disarms sending. Manual checks remain available. Every dispatch checks Gmail first.</p>')+
  '<div class="flex">'+btn('Dry run','dry')+(data.preview?'':btn('Sync inbox','sync')+(s.automatic_mode?btn('Run now','reviewRun','','primary'):''))+'</div></div>'+
  '<form class="card" data-op="schedule"><h2>Daily schedule</h2><p id="countdown"></p>'+field('limit','Daily attempt limit',c.limit,'number','min="1" max="20" required')+field('time','Prepare at · London time',time(c.start),'time','max="23:00" required')+
- '<p>Dispatch '+time(c.start+15)+' · Fallback '+time(c.start+30)+'<br>One dispatch per London day, including Run now.</p><button>Save schedule</button></form></div>'+
- processingPanel()+permissionsPanel()+housePanel()+
- '<div class="card"><div class="spread"><h2>Execution history</h2>'+btn('Reload','reload')+'</div>'+ (data.jobs.map(j=>'<details><summary>'+esc(stamp(j.started)+' · '+j.source+' · '+j.stage+' · '+(j.error||j.paused||((j.processed||0)+' processed, '+(j.accepted||0)+' sent')))+'</summary><pre>'+esc(JSON.stringify(j,null,2))+'</pre></details>').join('')||'<p>No jobs recorded yet.</p>')+'</div>'
+ '<p>Dispatch '+time(c.start+15)+' · Fallback '+time(c.start+30)+'<br>One dispatch per London day, including Run now.</p><button>Save schedule</button></form></div>';
+ const history=
+ '<div class="card"><div class="spread"><h2>Execution history</h2>'+btn('Reload','reload')+'</div>'+ (data.jobs.map(j=>'<details><summary>'+esc(stamp(j.started)+' · '+j.source+' · '+j.stage+' · '+(j.error||j.paused||((j.processed||0)+' processed, '+(j.accepted||0)+' sent')))+'</summary><pre>'+esc(JSON.stringify(j,null,2))+'</pre></details>').join('')||'<p>No jobs recorded yet.</p>')+'</div>';
+ return panelSet('Automation',[
+  ['schedule','Schedule',schedule],
+  ['processing','Reply processing',processingPanel()],
+  ['permissions','AI replies',permissionsPanel()],
+  ['cleanup','Housekeeping',housePanel()],
+  ['history','History',history]
+ ])
 }
 function countdown(){
  if(!data||section!=='Automation')return;
@@ -880,11 +1159,17 @@ async function loadPlan(){
  const p=sample?sample.plan:await api('/api/action',{op:'plan'});
  if(section!=='Outbox'||!data)return;
  const s=data.stats;
- id('content').innerHTML=approvalPanel(p.approvals)+'<div class="card"><div class="spread"><h2>Current queue</h2><b>'+s.remaining_today+' / '+s.daily_cap+' attempts left</b></div><p>'+(p.dispatched?'Today’s dispatch has already run. ':'')+'Open a request to approve or reject a reply. Exclusions persist until restored in Directory.</p>'+
- (p.uncertain?'<p class="pill warm">Delivery uncertain · sending blocked</p>'+btn(p.uncertain,'open',p.uncertain):'')+
+ const queue='<div class="card"><div class="spread"><h2>Current queue</h2><b>'+s.remaining_today+' / '+s.daily_cap+' attempts left</b></div><p>'+(p.dispatched?'Today’s dispatch has already run. ':'')+'Open a request to approve or reject a reply. Exclusions persist until restored in Directory.</p>'+
+
  (p.pending.map(m=>letter(m,m.broker+' · '+m.label+' · '+m.reason,editButton(m)+btn('Review request','open',m.ref)+' '+btn(data.brokers.find(x=>x.key===m.key)?.excluded?'Include broker':'Exclude broker','exclude',m.key))).join('')||'<p>No emails queued.</p>')+
- '<div class="flex actions">'+(!data.preview&&!s.automatic_mode&&!p.dispatched&&s.remaining_today?btn('Prepare without sending','prepare'):'')+(s.automatic_mode?btn('Run now','reviewRun'):'')+btn('Reload','reload')+'</div></div>'+
- '<div class="card forecast">'+projected(p)+'</div><div class="card"><h2>Failed submissions</h2><p>'+ (p.failed.map(ref=>btn(ref,'open',ref)).join(' ')||'None recorded.')+'</p></div>'
+ '<div class="flex actions">'+(!data.preview&&!s.automatic_mode&&!p.dispatched&&s.remaining_today?btn('Prepare without sending','prepare'):'')+(s.automatic_mode?btn('Run now','reviewRun'):'')+btn('Reload','reload')+'</div></div>';
+ const blocked=p.uncertain?'<div class="guidance">Delivery uncertain · sending blocked '+btn(p.uncertain,'open',p.uncertain)+'</div>':'';
+ const failed=p.failed.length?'<div class="guidance">Failed submissions · '+p.failed.map(ref=>btn(ref,'open',ref)).join(' ')+'</div>':'';
+ id('content').innerHTML=blocked+failed+panelSet('Outbox',[
+  ['queue','Queue · '+p.pending.length,queue],
+  ['approvals','AI replies · '+(p.approvals||[]).length,approvalPanel(p.approvals)],
+  ['forecast','Tomorrow','<div class="card forecast">'+projected(p)+'</div>']
+ ])
 }
 async function inspectRun(send){
  const p=sample?sample.plan:await api('/api/action',{op:'plan'});

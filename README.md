@@ -11,7 +11,9 @@ Track personal data removal requests from one private dashboard. Preview the let
   <img alt="Dashboard showing eight fictional removal requests, two reviews and the remaining daily allowance" src="docs/light.png">
 </picture>
 
-Try it offline by downloading [Unlisted-Demo.html](https://github.com/erbmur/unlisted-app/releases/download/v0.17.0/Unlisted-Demo.html) and opening it in a browser. The demo uses fictional records and disables changes.
+**Finding your way around v0.18** · Open a request to see its conversation. Use **Actions** for verification, forms, outcomes and contact changes. **Notes & history** keeps your private record. **Outbox** separates the current queue, AI replies and tomorrow’s forecast. On a phone, use **Menu** to change pages. Switching tabs within a page keeps your edits until you save, refresh or leave the page.
+
+Try it offline by downloading [Unlisted-Demo.html](https://github.com/erbmur/unlisted-app/releases/download/v0.18.0/Unlisted-Demo.html) and opening it in a browser. The demo uses fictional records and disables changes.
 
 ## What it does
 
@@ -103,7 +105,7 @@ Rates use distinct contacted broker records. A broker contacted repeatedly can a
 
 Select a calendar date to open tracked deadlines and inspect the requests. **Export CSV** downloads all requests directly in the browser. The file contains broker names, references, dates, states and review flags. Store it privately.
 
-Under **Settings → Software updates**, choose **Check now** or enable daily checks. Both use the public GitHub latest-release endpoint. GitHub receives a normal web request from the server, without campaign details or tokens. Automatic checks default to off and run once per London day while the mail worker and master automation are active. An available release appears on the dashboard. No updates install automatically.
+Under **Settings → System & backups → Software updates**, choose **Check now** or enable daily checks. Both use the public GitHub latest-release endpoint. GitHub receives a normal web request from the server, without campaign details or tokens. Automatic checks default to off and run once per London day while the mail worker and master automation are active. An available release appears on the dashboard. No updates install automatically.
 
 ## Notifications
 
@@ -156,7 +158,7 @@ Use an x86-64 Linux host with rootful Docker, Compose v2, Bash, curl and OpenSSL
 
 ```bash
 mkdir unlisted-service && cd unlisted-service
-release=https://github.com/erbmur/unlisted-app/releases/download/v0.17.0
+release=https://github.com/erbmur/unlisted-app/releases/download/v0.18.0
 curl -fsSLO "$release/compose.registry.yaml"
 curl -fsSLO "$release/install.sh"
 less install.sh
@@ -166,10 +168,10 @@ sudo grep '^DASH_PASSWORD=' .env
 
 Keep the password private. Open [the dashboard](http://127.0.0.1:8790) on the host. For a remote host, forward port 8790 from your own computer with `ssh -N -L 8790:127.0.0.1:8790 user@host`. Keep that connection open.
 
-1. Sign in as **admin**. Change the initial password in **Settings → Account**.
+1. Sign in as **admin**. Change the initial password in **Settings → Profile & Gmail → Account**.
 2. Save your profile. Choose a jurisdiction, a dedicated Gmail sender and a different address for matching your records.
 3. Under **Gmail**, enter an app password for that dedicated mailbox and select **Test and save**. The connection test sends no messages.
-4. Select **Refresh directory** in Settings. Check **Directory** for recipients to exclude and **Automation → Dry run** for a preview.
+4. Select **Refresh directory** in Settings → System & backups. Check **Directory** for recipients to exclude and **Automation → Schedule → Dry run** for a preview.
 5. From the deployment folder run `sudo bash install.sh activate`. This starts inbox monitoring. Check for a successful sync in **Automation**.
 
 Use **Outbox → Prepare without sending** to stage letters. Inspect each one. **Enable sending** arms scheduled delivery of eligible standard letters, reminders and eligible responses under your reply policy. **Run now** uses the daily dispatch after confirmation. A fresh sync precedes delivery. Pause sending whenever you need to review the queue.
@@ -180,7 +182,7 @@ Back up your deployment first, pause sending and let current jobs finish. Keep t
 
 If switching from a v0.3.0 source build, download the new compose.registry.yaml asset into your existing deployment folder. Use `docker compose -f compose.registry.yaml --profile mail` in place of `docker compose --profile mail` below. Keep using that file for future operations. Check your port binding and any local customisations first.
 
-Set UNLISTED_VERSION in the deployment .env to the desired compatible tag, for example 0.17.0. Run as your Docker administrator.
+Set UNLISTED_VERSION in the deployment .env to the desired compatible tag, for example 0.18.0. Run as your Docker administrator.
 
 ```bash
 docker compose --profile mail pull
@@ -204,7 +206,7 @@ Unlisted is an independent project built on [gary23w/f-ck_data_brokers](https://
 
 Inbox opens on Active, including the Action required subset. Completed and All remain searchable. Later matched replies on completed requests raise a review hold. Closing that review retains the outcome and restarts the grace period. A new subject with no matching reference may still need checking in Gmail.
 
-In Automation, expand the candidate preview before opting in. Each save restarts the grace period (default 24 hours). After successful syncs, including manual syncs, the worker checks up to eight eligible messages at a time. Sending can stay off. Stop automation or turn off the listener to suspend housekeeping. Restore disables housekeeping.
+In Automation → Housekeeping, expand the candidate preview before opting in. Each save restarts the grace period (default 24 hours). After successful syncs, including manual syncs, the worker checks up to eight eligible messages at a time. Sending can stay off. Stop automation or turn off the listener to suspend housekeeping. Restore disables housekeeping.
 
 Only incoming messages for deletion reported or no record qualify. Unlisted checks the saved message hash or, for older mail, the processed Message-ID list, unique request reference in the subject, sender, subject and complete text. It skips unresolved reviews, uncertain delivery, pending mail, starred mail and ambiguous matches. Gmail All Mail must be visible to IMAP. The preview is a local estimate, not a Gmail search.
 

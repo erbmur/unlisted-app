@@ -6,7 +6,7 @@ const paths={'Overview':'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',
 const group=r=>r.review.length?'Needs review':({done:'Deletion reported',no_record:'No record',sent:'Waiting',acknowledged:'Waiting',draft:'Draft'}[r.state]||'Other');
 const btn=(label,cmd,val='',cls='')=>`<button type="button" class="${cls}" data-c="${cmd}" data-v="${esc(val)}">${esc(label)}</button>`;
 const note=s=>{id('notice').textContent=s;id('notice').hidden=false;clearTimeout(timer);timer=setTimeout(()=>id('notice').hidden=true,6500)};
-function login(){id('modal').close();id('shell').hidden=true;id('login').hidden=false;id('content').innerHTML='';id('detail').innerHTML='';data=null}
+function login(){id('modal').close();document.title='Sign in · Unlisted';id('shell').hidden=true;id('login').hidden=false;id('content').innerHTML='';id('detail').innerHTML='';data=null}
 async function api(path,body){
  if(sample){if(path==='/api/dashboard')return sample;if(body?.op==='detail')return sample.details[body.ref];throw Error('This demo uses fictional records. Changes are disabled.')}
  let r=await fetch(path,body?{method:'POST',headers:{'Content-Type':'application/json','X-Desk':'1'},body:JSON.stringify(body)}:{});
@@ -15,7 +15,7 @@ async function api(path,body){
 }
 async function guard(fn){if(busy)return;busy=true;try{await fn()}catch(e){if(id('modal').open)alert(e.message);else note(e.message)}finally{busy=false}}
 async function refresh(){data=await api('/api/dashboard');id('login').hidden=true;id('shell').hidden=false;render()}
-function go(name,f='All'){if(name==='Inbox')inboxTab='Active';section=name;filter=f;page=0;query='';render()}
+function go(name,f='All'){if(name==='Inbox')inboxTab='Active';section=name;filter=f;page=0;query='';render();id('menu').setAttribute?.('aria-expanded','false');id('title').focus?.({preventScroll:true});globalThis.scrollTo?.(0,0)}
 const time=x=>String(Math.floor(x/60)).padStart(2,'0')+':'+String(x%60).padStart(2,'0');
 const stamp=x=>String(x||'').replace('T',' ').slice(0,19);
 function activity(){
@@ -24,21 +24,54 @@ function activity(){
  return list.reverse().sort((a,b)=>b.date.localeCompare(a.date))
 }
 function events(max){return activity().slice(0,max).map(x=>`<div class="event"><time>${esc(stamp(x.date))}</time>${esc(x.text)} ${x.ref?btn(x.ref,'open',x.ref,'link'):''}</div>`).join('')||'<p>No activity recorded yet.</p>'}
+const glyph=(name)=>`<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${paths[name]||name}"/></svg>`;
+const menus=[['Workspace',['Overview','Inbox','Review','Outbox']],['Campaign',['Requests','Directory','Analytics','Activity']],['Manage',['Automation','Settings']]];
+const monogram=name=>`<span class="avatar" aria-hidden="true">${esc(name.trim().split(/\s+/).slice(0,2).map(x=>x.charAt(0)).join('').toUpperCase())}</span>`;
+const checkPath='M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0 M8 12l3 3 5-6';
 function overview(){
- let s=data.stats,sets=[['Requests sent',s.original_requests_sent,s.brokers_known+' directory entries','Sent'],['Needs review',s.manual_reviews,'Manual checks','Needs review'],['Deletion reported',data.items.filter(r=>r.state==='done').length,'Broker responses','Deletion reported'],['Daily allowance',s.remaining_today+' / '+s.daily_cap,'Attempts left today','Settings']];
- let groups=['Waiting','Needs review','Deletion reported','No record','Draft','Other'].map((g,i)=>({g,n:data.items.filter(r=>group(r)===g).length,color:['#33998a','#efa846','#65a1e1','#a89ad4','#9aaeb0','#bb7979'][i]})).filter(x=>x.n);
- return `<div class="stats">${sets.map(([title,val,caption,cmd])=>`<button class="stat" data-c="metric" data-v="${cmd}"><span>${title}</span><strong>${val}</strong><small>${caption}</small></button>`).join('')}</div>
- <div class="grid"><div class="card"><h2>Campaign progress</h2><p>${data.items.length} requests · Each request appears once, with reviews shown first.</p>
- <div class="segment">${groups.map(x=>`<span style="flex:${x.n};background:${x.color}"></span>`).join('')}</div>
- <div class="legend">${groups.map(x=>`<button data-c="metric" data-v="${x.g}"><i class="dot" style="background:${x.color}"></i>${x.g}<b>${x.n}</b></button>`).join('')}</div></div>
- <div class="card"><div class="spread"><h2>Latest activity</h2>${btn('View all →','nav','Activity','link')}</div>${events(2)}</div></div>
- <div class="card table"><div class="spread"><h2>Needs review</h2>${btn('All requests →','nav','Requests','link')}</div>${table(data.items.filter(r=>r.review.length).slice(0,6),false)}</div>`
+ const s=data.stats, reviews=data.items.filter(r=>r.review.length), a=data.automation;
+ const metrics=[
+ ['Requests sent',s.original_requests_sent,s.brokers_known+' brokers in directory','Sent','Outbox'],
+ ['Needs review',s.manual_reviews,'Open review queue','Review','Review'],
+ ['Deletion reported',data.items.filter(r=>r.state==='done').length,'Reported by brokers','Deletion reported',checkPath],
+ ['Daily allowance',s.remaining_today+' / '+s.daily_cap,'Attempts remaining','Automation','Automation']];
+ let offset=0;
+ const groups=['Waiting','Needs review','Deletion reported','No record','Draft','Other'].map((g,i)=>{
+  const n=data.items.filter(r=>group(r)===g).length, start=offset;
+  offset+=n*100/(data.items.length||1);
+  return {g,n,start,end:offset,color:['#608bec','#edaa45','#24b496','#a18cea','#9eb1bf','#cf7282'][i]}
+ }).filter(x=>x.n);
+ const ring=groups.length?'conic-gradient('+groups.map(x=>x.color+' '+x.start+'% '+x.end+'%').join(',')+')':'var(--rule)';
+ return `<div class="stats">${metrics.map(([label,val,hint,cmd,icon])=>`<button class="stat" data-c="${['Review','Automation'].includes(cmd)?'nav':'metric'}" data-v="${cmd}"><span><i>${glyph(icon)}</i>${label}</span><strong>${val}</strong><small>${hint}</small></button>`).join('')}</div>
+ <div class="board">
+ <section class="card"><div class="spread"><h2>Campaign progress</h2>${btn('Analytics →','nav','Analytics','link')}</div>
+ <div class="distribution"><div class="ring" style="background:${ring}"><div><strong>${data.items.length}</strong>Requests</div></div>
+ <div class="legend">${groups.map(x=>`<button data-c="metric" data-v="${x.g}"><i class="dot" style="background:${x.color}"></i>${x.g}<b>${x.n}</b></button>`).join('')||'<p>No requests yet.</p>'}</div></div></section>
+ <section class="card"><div class="spread"><h2>Needs review</h2>${btn('View all →','nav','Review','link')}</div>
+ ${reviews.slice(0,4).map(r=>`<button class="queueRow" data-c="open" data-v="${esc(r.ref)}">${monogram(r.broker)}<span>${esc(r.broker)}<small>${esc(r.ref)}</small></span><span class="pill warm">${esc(advice(r)[0])}</span>›</button>`).join('')||'<div class="empty">'+glyph(checkPath)+' No requests need review.</div>'}</section>
+ <section class="card"><div class="spread"><h2>Latest activity</h2>${btn('View all →','nav','Activity','link')}</div>${events(4)}</section>
+ <section class="card"><div class="spread"><h2>Mail delivery</h2>${btn('Automation →','nav','Automation','link')}</div>
+ ${monitor(a)}
+ <div class="event spread">Daily dispatch · London<b>${time(data.config.start+15)}</b></div>
+ <div class="event spread">Queued emails${btn(s.pending_emails+' in Outbox →','nav','Outbox','link')}</div>
+ <div class="event spread">Overdue requests<b>${s.overdue}</b></div></section></div>`
+}
+const panels={};
+function panelSet(scope,entries){
+ const selected=entries.some(([k])=>k===panels[scope])?panels[scope]:entries[0][0];
+ return `<div class="subnav" role="group" aria-label="${scope} sections">${entries.map(([key,label])=>`<button type="button" data-scope="${scope}" data-panel="${key}" aria-pressed="${key===selected}">${label}</button>`).join('')}</div>`+
+ entries.map(([key,label,html])=>`<section aria-label="${label}" data-pane="${scope}-${key}" ${key===selected?'':'hidden'}>${html}</section>`).join('')
+}
+function switchPane(scope,key){
+ panels[scope]=key;
+ document.querySelectorAll('[data-scope="'+scope+'"]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.panel===key)));
+ document.querySelectorAll('[data-pane^="'+scope+'-"]').forEach(p=>p.hidden=p.dataset.pane!==scope+'-'+key)
 }
 function table(rows,dir){
  let headers=dir?['Broker','Contact','Campaign','']:['Broker','Status','Sent','Due',''];
  return `<div class="line labels ${dir?'dir':''}">${headers.map(h=>'<span>'+h+'</span>').join('')}</div>`+(rows.map(r=>dir?
- `<button class="line dir" data-c="broker" data-v="${esc(r.key)}"><b>${esc(r.name)}</b><span>${r.email?'Email listed':'No email'}</span><span class="pill ${r.excluded?'warm':''}">${r.excluded?'Excluded':'Listed'}</span><span>›</span></button>`:
- `<button class="line" data-c="open" data-v="${esc(r.ref)}"><span><b>${esc(r.broker)}</b><small>${esc(r.ref)}</small></span><span><span class="pill ${r.review.length?'warm':''}">${group(r)}</span>${r.review.length?'<small>'+esc(r.review.join(', ').replaceAll('_',' '))+'</small>':''}</span><small>${esc(r.sent||'—')}</small><small>${esc(r.due||'—')}</small><span>›</span></button>`).join('')||'<div class="empty">No matching records.</div>')
+ `<button class="line dir" data-c="broker" data-v="${esc(r.key)}"><span class="identity">${monogram(r.name)}<b>${esc(r.name)}</b></span><span>${r.email?'Email listed':'No email'}</span><span class="pill ${r.excluded?'warm':''}">${r.excluded?'Excluded':'Listed'}</span><span>›</span></button>`:
+ `<button class="line" data-c="open" data-v="${esc(r.ref)}"><span class="identity">${monogram(r.broker)}<span><b>${esc(r.broker)}</b><small>${esc(r.ref)}</small></span></span><span><span class="pill ${r.review.length?'warm':''}">${group(r)}</span>${r.review.length?'<small>'+esc(r.review.join(', ').replaceAll('_',' '))+'</small>':''}</span><small>${esc(r.sent||'—')}</small><small>${esc(r.due||'—')}</small><span>›</span></button>`).join('')||'<div class="empty">No matching records.</div>')
 }
 function list(){
  const dir=section==='Directory',items=(dir?data.brokers:data.items).filter(r=>{
@@ -53,9 +86,12 @@ function render(){
  let s=data.stats,j=s.last_job;
  id('mode').textContent=sample?'Interactive demo':data.preview?'Preview · Local copy':'Personal campaign';
  id('title').textContent=section==='Overview'?'Removal requests':section;
- id('nav').innerHTML=Object.entries(paths).map(([n,path])=>`<button data-c="nav" data-v="${n}" class="${section===n?'active':''}"><svg viewBox="0 0 24 24"><path d="${path}"/></svg>${n}${n==='Inbox'?'<i>'+data.items.filter(r=>r.thread.unread&&inTab(r,'Active')).length+'</i>':n==='Review'?'<i>'+s.manual_reviews+'</i>':''}</button>`).join('');
- id('banner').innerHTML=`<span class="pill ${s.delivery_paused?'warm':''}">${s.delivery_paused?'Delivery blocked':s.automatic_mode?'Sending enabled':'Sending off'}</span> &nbsp; ${sample?'Fictional examples • No live data':data.preview?'Setup mode · Sending locked':j?esc('Last job '+stamp(j.started)+' • '+j.stage):'No worker activity recorded'}`;
- if(data.updates?.available)id("banner").innerHTML+=" "+btn("Update available · v"+data.updates.latest,"nav","Settings");
+ document.title=section+' · Unlisted';
+ const counts={Inbox:data.items.filter(r=>r.thread.unread&&inTab(r,'Active')).length,Review:s.manual_reviews,Outbox:s.pending_emails};
+ id('nav').innerHTML=menus.map(([label,items])=>'<div class="navLabel">'+label+'</div>'+items.map(n=>
+  `<button data-c="nav" data-v="${n}" ${section===n?'aria-current="page" class="active"':''}>${glyph(n)}${n}${counts[n]?'<i>'+counts[n]+'</i>':''}</button>`).join('')).join('');
+ id('banner').innerHTML=`<button data-c="nav" data-v="Automation" class="state ${s.delivery_paused?'warm':s.automatic_mode?'live':''}">${s.delivery_paused?'Delivery blocked':s.automatic_mode?'Sending enabled':'Sending off'}</button><span>${sample?'Fictional examples · No live data':data.preview?'Setup mode · Sending locked':j?esc('Last job '+stamp(j.started)+' · '+j.stage):'No worker activity recorded'}</span>`;
+ if(data.updates?.available)id("banner").innerHTML+=" "+btn("Update available · v"+esc(data.updates.latest),"updates");
  id('foot').textContent=s.pending_emails+' outgoing emails queued · '+s.overdue+' overdue · Europe/London';
  if(section==='Overview')id('content').innerHTML=(data.preview&&!sample&&!data.items.length?'<div class="card actions"><h2>Set up your campaign</h2><p>Save your personal details, verify a dedicated Gmail account and refresh the directory in Settings. Run the activation command in the installation guide to start inbox monitoring. Sending stays off.</p>'+btn('Open settings','nav','Settings','primary')+'</div>':'')+overview();
  else if(section==='Inbox'||section==='Review')mailbox();
@@ -102,7 +138,7 @@ function routingPanel(){
  const models=Object.entries(savedModels());
  const pick=(val,none)=> (none?'<option value="">None</option>':'')+models.map(([k,p])=>`<option value="${esc(k)}" ${val===k?'selected':''}>${esc(p.name+' · '+p.model)}</option>`).join('');
  return `<div class="card" id="routing"><div class="spread"><h2>AI routing</h2><span class="pill">${models.length} saved</span></div>
- <p>Use the provider form above to save more models. Each test uses fictional text for compatible gateways or checks local availability for Ollama.</p>
+ <p>Use the AI provider tab to save more models. Each test uses fictional text for compatible gateways or checks local availability for Ollama.</p>
  ${models.map(([k,p])=>`<div class="event"><div class="spread"><b>${esc(p.name)} · ${esc(p.model)}</b><div class="flex">${btn('Test','aiCheckSaved',k)}${k==='default'?'':btn('Remove','aiRemove',k)}</div></div><small>${p.provider==='openai'?'OpenAI compatible':'Ollama'} · ${esc(p.endpoint)}</small></div>`).join('')}
  <p id="routeStatus" role="status"></p>
  <p>Local only requires native Ollama for both choices. A temporary outage or rate limit permits one fallback. Without a fallback, the task stops. Use trusted servers.</p>
@@ -142,6 +178,7 @@ async function routeAction(c,v){
   if(!confirm('Use these models for future tasks? Selected fallback providers can receive the same excerpts. Background analysis uses these routes without preview when enabled. Saving resets pending analyses.'))return;
   await change(c,{routes,destination})
  }
+ if(c==='aiAdd'&&id('routing'))switchPane('Settings','routes');
  id('routing')?.scrollIntoView({block:'start'})
 }
 document.addEventListener('change',e=>{
@@ -336,7 +373,7 @@ function downloadCSV(){
  link.download='unlisted-'+data.analytics.today+'.csv';link.click();setTimeout(()=>URL.revokeObjectURL(link.href),30000)
 }
 function releases(){
- const u=data.updates||{current:'0.17.0'};
+ const u=data.updates||{current:'0.18.0'};
  return `<div class="card"><div class="spread"><h2>Software updates</h2><span class="pill">Installed v${esc(u.current)}</span></div>
  <p>${u.failed?'Check failed. Try again later. ':''}${u.available?'Update available · v'+esc(u.latest):u.latest&&!u.failed?'Up to date':!u.checked?'No checks yet':''} ${u.checked?' · '+esc(stamp(u.checked)):''}</p>
  <div class="flex">${btn('Check now','checkRelease')}${btn(u.automatic?'Disable daily checks':'Enable daily checks','watchRelease',u.automatic?'off':'on')}<a style="color:var(--accent)" href="https://github.com/erbmur/unlisted-app/releases/latest" target="_blank" rel="noreferrer">View release ↗</a></div>
@@ -362,7 +399,7 @@ function notifications(){
 }
 function settings(){
  let p=data.profile,c=data.config;
- return `<details class="card" style="padding:18px 21px;margin-bottom:16px"><summary>Account · Change password</summary>
+ const account=`<details class="card"><summary>Account · Change password</summary>
  <form data-op="password" style="max-width:530px">
  <input type="hidden" name="username" autocomplete="username" value="admin">
  <p>Change the admin dashboard login. All devices will need to sign in again. Gmail and MCP credentials stay the same.</p>
@@ -370,17 +407,26 @@ function settings(){
  ${field('new','New password · 15–256 characters','','password','autocomplete="new-password" required')}
  ${field('confirm','Confirm new password','','password','autocomplete="new-password" required')}
  <div class="flex"><button class="primary" ${sample?'disabled':''}>Change password</button><button type="button" id="showPasswords">Show passwords</button></div>
- </form></details><div class="pair"><form data-op="profile" class="card"><h2>Personal details</h2><p>Only unsent letters are rewritten. Changing details creates a snapshot.</p>
+ </form></details>`;
+ const profile=`<div class="pair"><form data-op="profile" class="card"><h2>Personal details</h2><p>Only unsent letters are rewritten. Changing details creates a snapshot.</p>
  ${field('name','Full name',p.name)}${field('email','Reply-only Gmail account',p.email,'email')}${field('email2','Lookup email addresses, comma-separated',p.email2)}
  ${field('city','City',p.city)}${field('region','Region',p.region)}${field('country','Country',p.country)}
  <label>Jurisdiction<select name="place" required><option value="">Select a jurisdiction</option>${Object.entries(data.places).map(([k,v])=>`<option value="${esc(k)}" ${p.place===k?'selected':''}>${esc(v)}</option>`).join('')}</select></label>
  <button ${data.preview?'':'disabled'}>Save profile</button></form>
- <div><div class="card"><h2>Daily schedule</h2><p>Prepare at ${time(c.start)} · Limit ${c.limit}</p>${btn('Manage automation','nav','Automation')}</div>
+ <div><div class="card"><h2>Daily schedule</h2><p>Prepare at ${time(c.start)} · Limit ${c.limit}</p>${btn('Manage automation','schedule')}</div>
  <form data-op="gmail" class="card" style="margin-top:16px"><h2>Gmail</h2><p>${data.connection?'Last verified '+esc(stamp(data.connection.date)):data.gmail?'Key stored • Test needed':'No key configured'}</p>
  ${data.preview?field('password','App password (leave blank to retest)','','password','autocomplete="new-password"')+'<p>Uses SMTP and IMAP login only. Stores the key on this host after success. Use HTTPS or an SSH tunnel.</p><button>Test and save</button>':btn('Check inbox','sync')}</form></div></div>
- <div class="pair"><div class="card"><h2>Snapshots</h2><p>Local records, including correspondence. Credentials are separate.</p>${btn('Create snapshot','backup')}${data.backups.map(x=>`<div class="event spread"><small>${esc(x)}</small>${data.preview?btn('Restore','restore',x):''}</div>`).join('')}</div>
- <div class="card"><h2>System</h2><p>Unlisted 0.17.0 · Read-only MCP and report key</p><code>SHA-256 · ${esc(data.fingerprint)}</code><div class="flex actions">${btn('Rotate key','rotate')}${btn('Refresh directory','refresh')}</div><p>Refreshing the registry may change brokers and draft recipients.</p></div></div>
- ${releases()}${aiSettings()}${routingPanel()}${notifications()}<div class="card"><h2>Mailbox jobs</h2>${data.jobs.length?data.jobs.map(x=>'<details><summary>'+esc(stamp(x.started)+' • '+x.stage)+'</summary><pre>'+esc(JSON.stringify(x,null,2))+'</pre></details>').join(''):'No jobs recorded in this instance.'}</div>`
+ `;
+ const system=`<div class="pair"><div class="card"><h2>Snapshots</h2><p>Local records, including correspondence. Credentials are separate.</p>${btn('Create snapshot','backup')}${data.backups.map(x=>`<div class="event spread"><small>${esc(x)}</small>${data.preview?btn('Restore','restore',x):''}</div>`).join('')}</div>
+ <div class="card"><h2>System</h2><p>Unlisted 0.18.0 · Read-only MCP and report key</p><code>SHA-256 · ${esc(data.fingerprint)}</code><div class="flex actions">${btn('Rotate key','rotate')}${btn('Refresh directory','refresh')}</div><p>Refreshing the registry may change brokers and draft recipients.</p></div></div>
+ <div class="card"><h2>Mailbox jobs</h2>${data.jobs.length?data.jobs.map(x=>'<details><summary>'+esc(stamp(x.started)+' • '+x.stage)+'</summary><pre>'+esc(JSON.stringify(x,null,2))+'</pre></details>').join(''):'No jobs recorded in this instance.'}</div>`;
+ return panelSet('Settings',[
+  ['profile','Profile & Gmail',profile+account],
+  ['models','AI provider',aiSettings()],
+  ['routes','AI routing',routingPanel()||'<div class="card"><h2>AI routing</h2><p>Save a default connection before assigning models to tasks.</p>'+btn('Set up AI provider','aiSettings')+'</div>'],
+  ['alerts','Notifications',notifications()],
+  ['system','System & backups',releases()+system]
+ ])
 }
 function show(html){id('detail').innerHTML=html;if(!id('modal').open)id('modal').showModal();id('modal').scrollTop=0}
 function contactPanel(key,info,d=null,ref=''){
@@ -495,8 +541,8 @@ function mailbox(){
  const label=inbox?'Matched conversations':'Manual reviews';
  const help=inbox?'Up to ten incoming messages per request. Read status is local to Unlisted. Dates show when messages were saved.':'Open a request to check the evidence and add a private note. Clearing a review does not close a request.';
  id('content').innerHTML='<div class="card table mail"><div class="spread"><div><h2>'+label+'</h2><p>'+help+'</p></div>'+
- (inbox&&!data.preview?btn('Sync inbox','sync'):'')+'</div>'+
- (inbox?'<div class="flex actions">'+['Active','Action required','Completed','All'].map(t=>btn(t+' · '+data.items.filter(r=>inTab(r,t)).length,'bucket',t,t===inboxTab?'primary':'')).join('')+'</div>':'')+'<div class="spread"><input type="search" id="search" aria-label="Search conversations" placeholder="Broker, reference, sender or latest subject" value="'+esc(query)+'"><select id="filter" aria-label="Filter conversations">'+choices.map(x=>'<option '+(x===filter?'selected':'')+'>'+esc(x)+'</option>').join('')+'</select></div><div id="list"></div></div>';
+ (inbox&&!data.preview?btn('Sync inbox','sync','','primary'):'')+'</div>'+
+ (inbox?'<div class="flex buckets">'+['Active','Action required','Completed','All'].map(t=>btn(t+' · '+data.items.filter(r=>inTab(r,t)).length,'bucket',t,t===inboxTab?'primary':'')).join('')+'</div>':'')+'<div class="spread"><input type="search" id="search" aria-label="Search conversations" placeholder="Broker, reference, sender or subject" value="'+esc(query)+'"><select id="filter" aria-label="Filter conversations">'+choices.map(x=>'<option '+(x===filter?'selected':'')+'>'+esc(x)+'</option>').join('')+'</select></div><div id="list"></div></div>';
  id('search').oninput=e=>{query=e.target.value;page=0;mailRows()};
  id('filter').onchange=e=>{filter=e.target.value;page=0;mailRows()};
  mailRows()
@@ -514,7 +560,7 @@ function mailRows(){
  page=Math.max(0,Math.min(page,Math.ceil(rows.length/12)-1));
  id('list').innerHTML=(rows.slice(page*12,page*12+12).map(r=>{
   const t=r.thread,action=r.review.length?advice(r)[0]:r.state==='acknowledged'?'Acknowledged · Waiting':group(r);
-  return '<button type="button" class="thread" data-c="open" data-v="'+esc(r.ref)+'"><span><b>'+esc(r.broker)+'</b><small>'+esc(r.ref)+(t.notes?' · '+t.notes+' notes':'')+'</small></span>'+
+  return '<button type="button" class="thread" data-c="open" data-v="'+esc(r.ref)+'"><span class="identity">'+monogram(r.broker)+'<span><b>'+esc(r.broker)+'</b><small>'+esc(r.ref)+(t.notes?' · '+t.notes+(t.notes===1?' note':' notes'):'')+'</small></span></span>'+
    '<span><span class="subject">'+esc(t.count?t.subject||'No subject':'No saved message')+'</span><small>'+esc(t.count?t.sender:'Check Gmail using the reference')+'</small></span>'+
    '<span><span class="pill '+(r.review.length?'warm':'')+'">'+esc(action)+'</span>'+(r.held&&['sent','acknowledged'].includes(r.state)?'<small>Reminder held</small>':'')+'<small>'+esc(stamp(t.last))+'</small>'+(r.aiLabel&&r.aiLabel.status!=='dismissed'?'<small>AI · '+(r.aiLabel.status==='failed'?'Analysis failed':esc(aiName(r.aiLabel.category))+' · '+esc(r.aiLabel.status))+'</small>':'')+'</span>'+
    '<span>'+(t.unread?'<span class="pill">'+t.unread+' unread</span>':'›')+'</span></button>'
@@ -577,23 +623,26 @@ async function openRow(ref){
   const actions=m.approved?btn('Revoke approval','revoke',ref):/^(answer-|final-notice)/.test(m.label)?data.preview?'<p>Approvals are locked in preview.</p>':btn('Approve for next dispatch','approve',ref+':'+m.hash)+' '+btn('Reject reply','reject',ref+':'+m.hash,'danger'):'';
   return letter(m,'Queued · '+m.label+(m.approved?' · Approved':''),blocked?'':editButton(m)+actions)
  }).join('');
- show('<small>'+esc(ref)+'</small><h2>'+esc(r.broker)+'</h2><p>'+esc(r.state)+' · Sent '+esc(r.sent||'—')+' · Due '+esc(r.due||'—')+'</p>'+
+ panels.Request='conversation';
+ show('<small>'+esc(ref)+'</small><h2>'+esc(r.broker)+'</h2><p>'+esc(({done:'Deletion reported',no_record:'No record',acknowledged:'Acknowledged',form:'Form requested',sent:'Sent'})[r.state]||r.state.replaceAll('_',' '))+' · Sent '+esc(r.sent||'—')+' · Due '+esc(r.due||'—')+'</p>'+
  (d.ticket?'<p>Broker reference · <code>'+esc(d.ticket)+'</code></p>':'')+
  (['sent','acknowledged'].includes(r.state)?'<p>'+(r.state==='acknowledged'?'Acknowledged · Waiting for the broker. ':'')+(d.held?'Reminder held. '+(data.recover?.includes(ref)?'Restore eligibility under Automation → Reply processing.':'Check the review and delivery settings.'):'No review hold on reminders. Daily limits and sending settings apply.')+'</p>':'')+
  (r.review.length?'<div class="guidance"><b>'+esc(title)+'</b><p>'+esc(tip)+'</p><small>'+esc(r.review.join(' · ').replaceAll('_',' '))+'</small></div>':'')+
  '<div class="flex actions">'+(d.incoming.length?btn(unread?'Mark read':'Mark unread',unread?'read':'unread',ref):'')+
  (blocked?'':(r.review.length?btn('Close review','resolve',ref):r.resolved?btn('Reopen review','reopen',ref):'')+(r.state==='form'?btn('Record form submission','form',ref):''))+btn('Broker details','broker',r.key)+'</div>'+
- contactPanel(r.key,d.contact,d,ref)+
- (d.url?'<p>Directory website or policy page</p><code>'+esc(d.url)+'</code>':'')+
- '<h3>Conversation</h3><p>Newest saved messages first · All times are local to London.</p>'+timeline(d,r)+
+ panelSet('Request',[['conversation','Conversation',
+
+ '<p>Newest first · London time</p>'+timeline(d,r)+aiPanel(d,ref)+(queued?'<h3>Outbox</h3>'+queued:'')],
+ ['outcome','Actions',
  '<div id="stepPanel" data-ref="'+esc(ref)+'">'+stepPanel(d,r,blocked)+'</div>'+
- outcomePanel(d,r,blocked)+aiPanel(d,ref)+
- (queued?'<h3>Outbox</h3>'+queued:'')+
+ outcomePanel(d,r,blocked)+contactPanel(r.key,d.contact,d,ref)+
+ (d.url?'<p>Directory website or policy page</p><code>'+esc(d.url)+'</code>':'')],
+ ['notes','Notes & history',
  '<h3>Private notes</h3><p>Stored with this campaign and its backups. Never included in outgoing letters or MCP.</p>'+
  (d.notes||[]).slice().reverse().map(n=>'<div class="event"><small>'+esc(stamp(n.date))+'</small><div class="note">'+esc(n.text)+'</div></div>').join('')+
  '<form data-op="note"><input type="hidden" name="ref" value="'+esc(ref)+'"><label>Review note<textarea name="text" maxlength="1000" required rows="3" placeholder="What did you check? What still needs doing?"></textarea></label><button '+(sample?'disabled':'')+'>Save note</button></form>'+
  ((d.versions||[]).length?'<h3>Earlier reply drafts</h3>'+d.versions.slice().reverse().map(x=>letter(x,x.action+' · '+stamp(x.date))).join(''):'')+
- '<h3>History</h3>'+r.history.slice().reverse().map(h=>'<div class="event">'+esc(h)+'</div>').join(''))
+ '<h3>History</h3>'+r.history.slice().reverse().map(h=>'<div class="event">'+esc(h)+'</div>').join('')]]))
 }
 const prompts={reject:'Set this reply aside without sending it?',run:'Send these emails through Gmail now?',prepare:'Create real drafts for review? Sending stays paused.',form:'Record a form you already submitted? This updates the tracking deadline. No form is submitted here.',resolve:'Close this review? This does not confirm deletion or release a sending hold.',approve:'Queue this exact reply for the next enabled dispatch?',rotate:'Replace the key? Existing MCP and report clients will stop working.',enable:'Permit real Gmail submissions at the scheduled time?',restore:'Replace local records with this snapshot? Your current records will be backed up.',refresh:'Refresh from public registries? This can change contact addresses.',profile:'Save these details and regenerate pending letters?',exclude:'Change this broker’s inclusion in future automatic sends?'};
 async function change(op,vals={}){
@@ -614,11 +663,17 @@ async function change(op,vals={}){
  let result=await api('/api/action',{op,...vals});
  id('modal').close();
  await refresh();
- if(['note','read','unread'].includes(op))return openRow(vals.ref);
+ if(['note','read','unread'].includes(op)){await openRow(vals.ref);if(op==='note')switchPane('Request','notes');return}
  if(result.token)show('<h2>New read-only key</h2><p>Copy it now. Update your MCP clients.</p><pre>'+esc(result.token)+'</pre>');
  else note(result.message||'Updated')
 }
 document.addEventListener('click',e=>{
+ const tab=e.target.closest('[data-scope]');
+ if(tab){
+  switchPane(tab.dataset.scope,tab.dataset.panel);
+  if(tab.dataset.scope==='Request'&&tab.parentElement.offsetTop<id('modal').scrollTop+30)tab.parentElement.scrollIntoView({block:'start'});
+  return
+ }
  if(e.target.id==='showPasswords'){
    const fields=e.target.form.elements,show=fields.namedItem('current').type==='password';
    for(const field of ['current','new','confirm'])fields.namedItem(field).type=show?'text':'password';
@@ -666,7 +721,12 @@ document.addEventListener('click',e=>{
  if(c==='run'){let [day,hash]=v.split(':');return change(c,{day,hash})}
  if(c==='reload')return refresh();
  if(c==='csv')return downloadCSV();
+ if(c==='approvals'){panels.Outbox='approvals';return go('Outbox')}
+ if(c==='updates'){panels.Settings='system';return go('Settings')}
+ if(c==='permissions'||c==='schedule'){panels.Automation=c;return go('Automation')}
  if(c==='aiSettings'){
+  if(section==='Settings'&&!id('modal').open)return switchPane('Settings','models');
+  panels.Settings='models';
   id('modal').close();go('Settings');id('aiSettings').scrollIntoView({block:'center'});return
  }
  if(c==='aiPreview'){
@@ -703,8 +763,8 @@ document.addEventListener('click',e=>{
   calMonth=v==='0'?data.analytics.today.slice(0,7):isoDay(d).slice(0,7);calDate='';return render()
  }
  if(c==='bucket'){inboxTab=v;filter='All';page=0;query='';return mailbox()}
- if(c==='nav')return go(v);
- if(c==='metric')return v==='Settings'?go(v):go('Requests',v);
+ if(c==='nav'){if(v==='Outbox')panels.Outbox='queue';if(v==='Automation'&&a.closest('#banner,.stats'))panels.Automation='schedule';return go(v)}
+ if(c==='metric')return go('Requests',v);
  if(c==='page'){page+=Number(v);return section==='Inbox'||section==='Review'?mailRows():list()}
  if(c==='open')return openRow(v);
  if(c==='contact'){
@@ -733,6 +793,10 @@ id('modal').onclose=()=>{
  if(!id('modal').open){editing=null;if(id('editBody'))id('detail').textContent=''}
  if(!id('modal').open&&id('aiPaste'))id('detail').textContent='';
 };
+id('menu').onclick=()=>id('menu').setAttribute('aria-expanded',String(id('menu').getAttribute('aria-expanded')!=='true'));
+document.addEventListener('keydown',e=>{
+ if(e.key==='Escape'&&id('menu').getAttribute('aria-expanded')==='true'){id('menu').setAttribute('aria-expanded','false');id('menu').focus()}
+});
 id('refresh').onclick=()=>guard(refresh);
 id('logout').onclick=()=>guard(async()=>{if(sample){note('Offline demo');return}await api('/logout',{});login()});
 function theme(t){document.documentElement.dataset.theme=t==='system'?(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'):t;id('theme').textContent={dark:'☾ Dark',light:'☀ Light',system:'◐ System'}[t];id('theme').dataset.choice=t}
@@ -745,7 +809,7 @@ function processingPanel(){
  return `<form class="card" data-op="processing"><h2>Reply processing</h2>
  <label>Campaign decisions<select name="level">${['manual','assisted','autonomous'].map((v,i)=>`<option value="${v}" ${v===mode?'selected':''}>${['Manual · review incoming replies','Assisted · handle routine receipts','Autonomous · also settle verified outcomes'][i]}</option>`).join('')}</select></label>
  <p>Assisted keeps the original deadline for authenticated receipts, progress reports and out-of-office replies. Autonomous also closes clear, verified deletion and no-record reports. Bounces remain delivery events.</p>
- <p>AI is optional. Automatic AI labels can acknowledge a verified, ambiguous reply in Autonomous mode. Outgoing AI replies have separate permissions below.</p>
+ <p>AI is optional. Automatic AI labels can acknowledge a verified, ambiguous reply in Autonomous mode. Outgoing AI replies have separate permissions under AI replies.</p>
  ${refs.length?`<h3>Previously acknowledged</h3><p>These requests still have an old receipt hold. Restore scheduled reminders only for requests you verified. Overdue reminders may be sent at the next enabled dispatch.</p>
  ${refs.map(ref=>btn(data.items.find(x=>x.ref===ref)?.broker||ref,'open',ref)).join(' ')}
  <label><input type="checkbox" name="recover" value="${esc(data.recoverKey)}"> Restore reminder eligibility for these ${refs.length} requests</label>`:''}
@@ -755,7 +819,7 @@ function processingPanel(){
 function permissionsPanel(){
  const p=data.replyPolicy||{mode:'draft',delay:60};
  return `<form class="card" data-op="replySettings">
- <div class="spread"><h2>AI replies</h2>${btn('View approvals','nav','Outbox')}</div>
+ <div class="spread"><h2>AI replies</h2>${btn('View approvals','approvals')}</div>
  <p>Saving permissions cancels all queued AI replies. Existing sending limits and dispatch times apply.</p>
  <div class="pair"><label>Reply permissions<select name="mode">
  ${[['draft','Draft only'],['approval','Approval required'],['automatic','Automatic · opt-out clarification only']].map(([k,n])=>'<option value="'+k+'" '+(p.mode===k?'selected':'')+'>'+n+'</option>').join('')}</select></label>
@@ -776,7 +840,7 @@ function approvalPanel(rows=[]){
    ${x.queued?btn('Cancel reply','replyCancel',x.token,'danger'):
    '<label class="flex"><input type="checkbox" name="grant" style="width:auto" value="'+esc(x.token)+'"> Select for approval</label>'+btn('Approve reply','replyApprove',x.token,'primary')}</div></div>`
  }).join('');
- return `<div class="card"><div class="spread"><h2>AI reply approvals</h2>${btn('Reply permissions','nav','Automation')}</div>
+ return `<div class="card"><div class="spread"><h2>AI reply approvals</h2>${btn('Reply permissions','permissions')}</div>
  <p>${on?'Check each recipient, subject and body. Editing an approved reply revokes its approval. Only authenticated replies to the original address qualify.':'Draft only. Enable approvals in Automation to review eligible replies here.'}</p>
  ${list||'<small>No eligible replies.</small>'}
  ${rows.some(x=>!x.queued)?btn('Approve selected','replyApprove','','primary'):''}</div>`
@@ -804,7 +868,7 @@ function housePanel(){
 
 function automation(){
  const a=data.automation,c=data.config,s=data.stats;
- return '<div class="pair"><div class="card"><h2>Automation</h2><p>Background services · Europe/London</p><div id="signals">'+monitor(a)+'</div>'+
+ const schedule='<div class="pair"><div class="card"><h2>Mail controls</h2><p>Background services · Europe/London</p><div id="signals">'+monitor(a)+'</div>'+
  (data.preview?'<p>Finish setup to activate the worker. You can still save a schedule and run a simulation.</p>':
  '<div class="event spread">Master '+btn(a.master?'Stop automation':'Resume automation',a.master?'stop':'resume')+'</div>'+
  '<div class="event spread">Inbox listener '+btn(a.receive?'Turn off':'Turn on',a.receive?'mute':'receive')+'</div>'+
@@ -812,9 +876,16 @@ function automation(){
  '<p>Stopping automation also disarms sending. Manual checks remain available. Every dispatch checks Gmail first.</p>')+
  '<div class="flex">'+btn('Dry run','dry')+(data.preview?'':btn('Sync inbox','sync')+(s.automatic_mode?btn('Run now','reviewRun','','primary'):''))+'</div></div>'+
  '<form class="card" data-op="schedule"><h2>Daily schedule</h2><p id="countdown"></p>'+field('limit','Daily attempt limit',c.limit,'number','min="1" max="20" required')+field('time','Prepare at · London time',time(c.start),'time','max="23:00" required')+
- '<p>Dispatch '+time(c.start+15)+' · Fallback '+time(c.start+30)+'<br>One dispatch per London day, including Run now.</p><button>Save schedule</button></form></div>'+
- processingPanel()+permissionsPanel()+housePanel()+
- '<div class="card"><div class="spread"><h2>Execution history</h2>'+btn('Reload','reload')+'</div>'+ (data.jobs.map(j=>'<details><summary>'+esc(stamp(j.started)+' · '+j.source+' · '+j.stage+' · '+(j.error||j.paused||((j.processed||0)+' processed, '+(j.accepted||0)+' sent')))+'</summary><pre>'+esc(JSON.stringify(j,null,2))+'</pre></details>').join('')||'<p>No jobs recorded yet.</p>')+'</div>'
+ '<p>Dispatch '+time(c.start+15)+' · Fallback '+time(c.start+30)+'<br>One dispatch per London day, including Run now.</p><button>Save schedule</button></form></div>';
+ const history=
+ '<div class="card"><div class="spread"><h2>Execution history</h2>'+btn('Reload','reload')+'</div>'+ (data.jobs.map(j=>'<details><summary>'+esc(stamp(j.started)+' · '+j.source+' · '+j.stage+' · '+(j.error||j.paused||((j.processed||0)+' processed, '+(j.accepted||0)+' sent')))+'</summary><pre>'+esc(JSON.stringify(j,null,2))+'</pre></details>').join('')||'<p>No jobs recorded yet.</p>')+'</div>';
+ return panelSet('Automation',[
+  ['schedule','Schedule',schedule],
+  ['processing','Reply processing',processingPanel()],
+  ['permissions','AI replies',permissionsPanel()],
+  ['cleanup','Housekeeping',housePanel()],
+  ['history','History',history]
+ ])
 }
 function countdown(){
  if(!data||section!=='Automation')return;
@@ -837,11 +908,17 @@ async function loadPlan(){
  const p=sample?sample.plan:await api('/api/action',{op:'plan'});
  if(section!=='Outbox'||!data)return;
  const s=data.stats;
- id('content').innerHTML=approvalPanel(p.approvals)+'<div class="card"><div class="spread"><h2>Current queue</h2><b>'+s.remaining_today+' / '+s.daily_cap+' attempts left</b></div><p>'+(p.dispatched?'Today’s dispatch has already run. ':'')+'Open a request to approve or reject a reply. Exclusions persist until restored in Directory.</p>'+
- (p.uncertain?'<p class="pill warm">Delivery uncertain · sending blocked</p>'+btn(p.uncertain,'open',p.uncertain):'')+
+ const queue='<div class="card"><div class="spread"><h2>Current queue</h2><b>'+s.remaining_today+' / '+s.daily_cap+' attempts left</b></div><p>'+(p.dispatched?'Today’s dispatch has already run. ':'')+'Open a request to approve or reject a reply. Exclusions persist until restored in Directory.</p>'+
+
  (p.pending.map(m=>letter(m,m.broker+' · '+m.label+' · '+m.reason,editButton(m)+btn('Review request','open',m.ref)+' '+btn(data.brokers.find(x=>x.key===m.key)?.excluded?'Include broker':'Exclude broker','exclude',m.key))).join('')||'<p>No emails queued.</p>')+
- '<div class="flex actions">'+(!data.preview&&!s.automatic_mode&&!p.dispatched&&s.remaining_today?btn('Prepare without sending','prepare'):'')+(s.automatic_mode?btn('Run now','reviewRun'):'')+btn('Reload','reload')+'</div></div>'+
- '<div class="card forecast">'+projected(p)+'</div><div class="card"><h2>Failed submissions</h2><p>'+ (p.failed.map(ref=>btn(ref,'open',ref)).join(' ')||'None recorded.')+'</p></div>'
+ '<div class="flex actions">'+(!data.preview&&!s.automatic_mode&&!p.dispatched&&s.remaining_today?btn('Prepare without sending','prepare'):'')+(s.automatic_mode?btn('Run now','reviewRun'):'')+btn('Reload','reload')+'</div></div>';
+ const blocked=p.uncertain?'<div class="guidance">Delivery uncertain · sending blocked '+btn(p.uncertain,'open',p.uncertain)+'</div>':'';
+ const failed=p.failed.length?'<div class="guidance">Failed submissions · '+p.failed.map(ref=>btn(ref,'open',ref)).join(' ')+'</div>':'';
+ id('content').innerHTML=blocked+failed+panelSet('Outbox',[
+  ['queue','Queue · '+p.pending.length,queue],
+  ['approvals','AI replies · '+(p.approvals||[]).length,approvalPanel(p.approvals)],
+  ['forecast','Tomorrow','<div class="card forecast">'+projected(p)+'</div>']
+ ])
 }
 async function inspectRun(send){
  const p=sample?sample.plan:await api('/api/action',{op:'plan'});

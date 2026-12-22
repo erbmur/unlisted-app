@@ -7,11 +7,20 @@ demo = Path('Unlisted-Demo.html').read_text()
 checks = """
 <script>
 window.addEventListener('load', async () => {
+  window.addEventListener('unhandledrejection',e=>document.body.dataset.failure=String(e.reason));
   const click = async selector => {
     document.querySelector(selector).click();
     await new Promise(done => setTimeout(done, 25));
   };
-  await click('button[data-v="Inbox"]');
+  const fits=()=>{if(document.documentElement.scrollWidth>innerWidth+1)throw Error('Width '+section)};
+  fits();
+  if(!document.querySelector('.ring')||document.querySelectorAll('.queueRow').length!==2)throw Error('Overview totals');
+  if(innerWidth<=900){
+    await click('#menu');
+    if(!id('nav').offsetWidth)throw Error('Navigation unavailable');
+  }
+  await click('nav button[data-v="Inbox"]');
+  if(innerWidth<=900&&id('nav').offsetWidth)throw Error('Mobile menu stayed open');
   if (document.querySelectorAll('.thread').length !== 2) throw Error('Active');
   await click('button[data-c=bucket][data-v=Completed]');
   if (document.querySelectorAll('.thread').length !== 3) throw Error('Completed');
@@ -22,6 +31,14 @@ window.addEventListener('load', async () => {
   if (!document.querySelector('dialog[open] .note')) throw Error('Note missing');
   if(!document.querySelector('#detail').textContent.includes('Sender and outcome'))throw Error('Missing sender check');
   if(document.querySelector('button[data-c=outcome]'))throw Error('Writable demo');
+  await click('[data-panel=notes]');
+  const memo=document.querySelector('[name=text]');
+  if(!memo.offsetWidth)throw Error('Missing note field');
+  memo.value='Unsubmitted';
+  await click('[data-panel=outcome]');
+  if(!id('stepPanel').offsetWidth)throw Error('Actions unavailable');
+  await click('[data-panel=conversation]');
+  if(memo.value!=='Unsubmitted'||memo.offsetWidth)throw Error('Note lost');
   await click("#aiPanel summary");
   await click("button[data-c=aiAnalyse]");
   if (!document.querySelector("#aiDraft")?.value.includes("erasure")) throw Error("AI sample missing");
@@ -46,7 +63,17 @@ window.addEventListener('load', async () => {
   pasted.dispatchEvent(new Event('input',{bubbles:true}));
   if(!document.querySelector('#aiReview').hidden||document.querySelector('#aiDraft'))throw Error('Stale text');
   document.querySelector('dialog').close();
+  await click('nav button[data-v="Outbox"]');
+  await click('[data-panel=forecast]');
+  if(!document.querySelector('.forecast').offsetWidth)throw Error('Forecast hidden');
+  fits();
+  await click('[data-panel=approvals]');
+  await click('[data-c=permissions]');
+  if(!document.querySelector('[data-op=replySettings]').offsetWidth)throw Error('Reply permission link');
   await click('nav button[data-v="Settings"]');
+  await click('[data-panel=models]');
+  if(!id('aiSettings').offsetWidth)throw Error('Hidden provider');
+  fits();
   if(document.querySelectorAll("#aiSettings select[name=mode] option").length!==3)throw Error("Missing modes");
   const form=id('aiSettings').elements;
   form.provider.value='openai';
@@ -76,7 +103,9 @@ window.addEventListener('load', async () => {
   const previousAI=data.ai;
   data.ai={endpoint:'http://spark:11434',model:'local',pool:{second:{provider:'openai',model:'gpt-example',name:'Gateway',endpoint:'https://example.org/api'}}};
   data.routingTasks={inbox:'Inbox classification',receipt:'Routine acknowledgements',refusal:'Complex refusals',legal:'Legal interpretation',draft:'Drafting responses',rewrite:'Rewriting emails'};
-  id('content').insertAdjacentHTML('beforeend',routingPanel());
+  render();
+  await click('[data-panel=routes]');
+  if(!id('routing').offsetWidth)throw Error('Routing unavailable');
   if(document.querySelectorAll('[data-route]').length!==6)throw Error('Task routing');
   const routingRow=document.querySelector('[data-route=rewrite]');
   routingRow.querySelector('.primaryModel').value='second';
@@ -102,6 +131,11 @@ window.addEventListener('load', async () => {
   url.value = 'http://notify:8080/alerts';
   if (url.type !== 'url' || !url.checkValidity() || prefs.elements.namedItem('secret').type !== 'password') throw Error('Notification fields');
   await click('nav button[data-v="Automation"]');
+  for(const key of ['processing','permissions','cleanup','history','schedule']){
+    await click('[data-panel='+key+']');
+    if(!document.querySelector('[data-pane=Automation-'+key+']').offsetWidth)throw Error('Automation pane '+key);
+    fits();
+  }
   if (document.querySelectorAll('form[data-op=processing] option').length!==3) throw Error('Missing processing modes');
   if(document.querySelector('form[data-op=replySettings] select').value!=='draft')throw Error('Reply permissions must default off');
   await click('nav button[data-v="Analytics"]');
@@ -147,11 +181,13 @@ window.addEventListener('load', async () => {
 with tempfile.TemporaryDirectory() as temp:
     page = Path(temp) / 'index.html'
     page.write_text(demo.replace('</body>',checks+'</body>'))
-    for width in (390,1440):
+    for width in (390,768,1024,1440):
         result = subprocess.run(['google-chrome','--headless','--disable-gpu','--no-sandbox',
             '--user-data-dir='+temp+'/profile','--virtual-time-budget=3500',
             '--window-size='+str(width)+',920','--dump-dom',page.as_uri()],
             capture_output=True,timeout=35,check=True)
         if b'data-browser-check="passed"' not in result.stdout:
+            import re
+            print(re.findall(rb'data-failure="[^"]*"',result.stdout)[:1])
             raise SystemExit('Browser check failed at width '+str(width))
         print('PASS browser interactions at requested width',width)

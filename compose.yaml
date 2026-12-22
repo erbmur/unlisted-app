@@ -1,6 +1,6 @@
 x-common: &common
   build: .
-  image: unlisted:0.17.0
+  image: unlisted:0.18.0
   restart: unless-stopped
   read_only: true
   tmpfs: [/tmp]

@@ -22,7 +22,7 @@ Private backups in unlisted-cutover-* contain personal records and credentials. 
 
 1. Confirm references, review flags, exclusions and today's remaining allowance. Use Sync inbox and reload execution history. Check the result against Gmail. Resolve any discrepancies before enabling sends.
 2. Use Outbox to view queued messages or prepare actual drafts while sending is paused. Excluding a broker holds its messages and prevents future automatic mail to that broker until included again in Directory. This does not delete history. Review a generated reply to approve that exact version, revoke approval or reject it.
-3. Automation → Dry run shows eligible staged mail today and a separate forecast for tomorrow. The forecast assumes no changes to the queue and uses provisional references. It writes no drafts and makes no network calls to Gmail. A forecast is not a reservation.
+3. Automation → Schedule → Dry run shows eligible staged mail today and a separate forecast for tomorrow. The forecast assumes no changes to the queue and uses provisional references. It writes no drafts and makes no network calls to Gmail. A forecast is not a reservation.
 4. Only enable sending if you want real Gmail submissions. Each London day has one dispatch and a configurable limit of 1–20 attempts, default five. Standard new letters and reminders can go automatically. Generated replies require approval. The scheduler prepares at the chosen time, sends 15 minutes later and checks again at 30 minutes if dispatch has not started. Missed windows do not trigger late catch-up. Avoid 01:00–01:59 on clock-change days.
 5. Run now requires sending enabled and a nonempty staged batch. Review the recipients and confirm. It counts as today's dispatch. A fresh inbox check precedes sending. A changed batch or expired two-minute ticket cancels the manual dispatch. The normal schedule remains armed until paused. In-flight mail cannot be recalled.
 6. The worker uses Gmail IMAP IDLE and an hourly reconciliation. Turning off the listener disables both background checks. Manual checks and pre-dispatch sync still work. Stop automation disarms sending and pauses background monitoring. Resume leaves sending off. The status panel polls every 15 seconds. Heartbeats can be stale for up to 100 seconds or appear offline during long jobs. Reload history after a job finishes.
@@ -39,7 +39,7 @@ If the web upgrade fails, the installer attempts to restore the prior code. Keep
 
 ## Change the dashboard password
 
-Sign in as admin. In Settings expand Account · Change password. Enter your current password and the new password twice. Use 15–256 characters. All dashboard sessions expire when the change succeeds. This does not touch Gmail, MCP keys or campaign data. No restart is required.
+Sign in as admin. In Settings → Profile & Gmail expand Account · Change password. Enter your current password and the new password twice. Use 15–256 characters. All dashboard sessions expire when the change succeeds. This does not touch Gmail, MCP keys or campaign data. No restart is required.
 
 On first startup only, the web service derives a salted scrypt verifier from the existing DASH_PASSWORD. Keep the generated .env value in place for Compose. After a change it is not a valid login and editing it will not reset the password. Back up the private directory securely. The password is not included in campaign snapshots. Rolling back to pre-0.2.2 code reactivates the previous .env-based login.
 
