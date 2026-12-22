@@ -36,6 +36,7 @@ from datetime import date
 for row in items:
     if row["state"]!="sent": row["history"].append("2026-12-05  Reply: "+{"form":"use_form","acknowledged":"received"}.get(row["state"],row["state"])+".")
 sample["analytics"]=summary(items,6,5,date(2026,12,16),date(2026,12,15))
+sample["routingTasks"]=dict(inbox="Inbox classification",receipt="Routine acknowledgements",refusal="Complex refusals",legal="Legal interpretation",draft="Drafting responses",rewrite="Rewriting emails")
 sample["ai"]=dict(model="Offline example",endpoint="offline demo")
 for d in sample["details"].values():
     if d["incoming"]: d["excerpt"]=d["incoming"][-1]["body"]
