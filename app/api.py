@@ -22,7 +22,7 @@ server = FastMCP("Unlisted", stateless_http=True, json_response=True,
 
 import mode as b, automation, threads
 import alerts
-import housekeeping
+import housekeeping, correspondence
 import insights, updates, outcomes, processing
 import local_ai
 snapshot=b.summary
@@ -123,7 +123,7 @@ def dashboard(s):
     skip=set(s.get('skip',[]))
     directory=sorted([dict(key=k,name=v['name'],email=bool(v.get('email')),excluded=k in skip) for k,v in s['brokers'].items()],key=lambda x:x['name'].lower())
     recover=processing.recovery(s)
-    return dict(housekeeping=housekeeping.panel(s),processing=processing.level(s),recover=recover,recoverKey=b.digest(recover),actions=s.get('desk_actions',[]),
+    return dict(replyPolicy=correspondence.public(s),housekeeping=housekeeping.panel(s),processing=processing.level(s),recover=recover,recoverKey=b.digest(recover),actions=s.get('desk_actions',[]),
                 ai=local_ai.config(),analytics=insights.campaign(s,rows),updates=updates.status(),notifications=alerts.public(),automation=automation.health(),stats=b.summary(s),items=rows,brokers=directory,profile=profile,config=b.config(),
                 places={k:v[0] for k,v in person.laws.PLACES.items()},preview=locked(),backups=backups(),
                 gmail=(PRIVATE/'gmail-key').is_file(),connection=readfile(b.CONTROL/'checked.json'),
@@ -152,6 +152,12 @@ def action(d):
     with lock,storage.one_at_a_time():
         s=storage.load()
         if op=='dashboard': return dashboard(s)
+        if op in ('replySettings','replyApprove','replyCancel'):
+            ensure(not locked(),'Reply permissions are locked during setup.')
+            with local_ai.guard():
+                message=correspondence.action(s,d)
+                storage.save(s)
+            return dict(message=message)
         if op=='housekeeping':
             ensure(not locked(),'Housekeeping is locked in preview.')
             c=housekeeping.configure(d)
@@ -220,6 +226,7 @@ def action(d):
             ensure(not s.get('gmail_uncertain'),'Reconcile uncertain delivery first')
             b.note(restored,'Restored '+d['name'])
             housekeeping.configure({})
+            correspondence.configure(restored,dict(mode='draft'))
             storage.save(restored)
             return dict(message='Snapshot restored. Previous version saved.')
         if op=='rotate':
@@ -290,11 +297,14 @@ def action(d):
             broker=s['brokers'][r['broker']]
             queue=[m for m in records.unsent(s) if m['ref']==ref]
             if op in ('aiKeep','aiDiscard'):
+                ensure(not any(m['label']=='ai-reply' for m in queue),'Cancel the queued reply in Outbox before editing.')
                 if op=='aiKeep':
                     local_ai.validate(s,d)
                     text=d['text'].strip()
                     ensure(0<len(text)<=3000,'Enter a reply of up to 3,000 characters.')
-                    r['desk_suggestion']=dict(text=text,source=local_ai.source(r),date=b.now().isoformat(timespec='seconds'))
+                    current=local_ai.current(local_ai.results(),ref,r)
+                    ensure(current and current.get('id')==d.get('analysis',current.get('id')),'Analysis changed. Reopen first.')
+                    r['desk_suggestion']=dict(analysis=current['id'],text=text,source=local_ai.source(r),date=b.now().isoformat(timespec='seconds'))
                 else:
                     ensure(d.get('revision')==threads.revision(r,queue),'Reopen the conversation first.')
                     r.pop('desk_suggestion',None)

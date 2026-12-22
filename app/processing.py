@@ -121,6 +121,9 @@ def consume():
             return
         changed=False
         items=local_ai.results()
+        import correspondence
+        if correspondence.stage(s,items):
+            changed=True
         for ref,r in s['requests'].items():
             item=local_ai.current(items,ref,r)
             if (not item or item['status']!='automatic' or item['origin']!='inbox'

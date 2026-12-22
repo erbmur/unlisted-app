@@ -55,6 +55,9 @@ def deliver(state, approved, key, enabled):
             addr = item['to']
             require(getaddresses([addr]) == [('', addr)] and addr.count('@') == 1
                     and not any(c.isspace() for c in addr), 'Unexpected recipient format.')
+            if expected['label']=='ai-reply':
+                import correspondence, local_ai
+                require(correspondence.valid(state,expected,local_ai.results()) and enabled(),'Reply approval changed')
             today = day()
             counts = state.setdefault('gmail_attempts', {})
             require(counts.get(today, 0) < b.limit() and not state.get('gmail_uncertain'), 'Paused')
@@ -65,6 +68,9 @@ def deliver(state, approved, key, enabled):
                 state.pop('gmail_uncertain')
                 r=state['requests'][message['ref']]
                 r.pop('desk_approval',None)
+                if message['label']=='ai-reply':
+                    r.pop('reply_grant',None)
+                    r['reply_veto']=True
                 r.setdefault('desk_out',[]).append({k:message[k] for k in ('subject','body','to','label')} | dict(date=day(),recorded_at=b.now().isoformat(timespec='seconds'),bounced=bounced))
                 b.note(state, message['ref']+(' bounced' if bounced else ' submitted to Gmail'))
                 sent(message, bounced)
