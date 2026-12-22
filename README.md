@@ -11,7 +11,7 @@ Track personal data removal requests from one private dashboard. Preview the let
   <img alt="Dashboard showing eight fictional removal requests, two reviews and the remaining daily allowance" src="docs/light.png">
 </picture>
 
-Try it offline by downloading [Unlisted-Demo.html](https://github.com/erbmur/unlisted-app/releases/download/v0.16.0/Unlisted-Demo.html) and opening it in a browser. The demo uses fictional records and disables changes.
+Try it offline by downloading [Unlisted-Demo.html](https://github.com/erbmur/unlisted-app/releases/download/v0.17.0/Unlisted-Demo.html) and opening it in a browser. The demo uses fictional records and disables changes.
 
 ## What it does
 
@@ -25,7 +25,7 @@ Try it offline by downloading [Unlisted-Demo.html](https://github.com/erbmur/unl
 
 ## AI providers
 
-AI is optional and off by default. **Settings → AI provider** selects one active backend for analysis and Outbox rewriting. Existing Ollama settings continue working. Saving replaces the previous connection. There is no automatic fallback.
+AI is optional and off by default. Existing connections remain the default model. Routing and fallback are opt-in.
 
 | Provider | Example base URL | Requirements |
 | --- | --- | --- |
@@ -35,7 +35,7 @@ AI is optional and off by default. **Settings → AI provider** selects one acti
 
 For Open WebUI, use **Settings → Profile → API keys** if enabled by the administrator. If endpoint restrictions are enabled, allow the exact routes used, for example `/api/models` and `/api/chat/completions`. Select the exposed model ID, including any prefix. With a Sign in with ChatGPT adapter behind Open WebUI, keep that account connection in Open WebUI. Use only the gateway API key here.
 
-Choose a trusted model without tools or untrusted filters. Even a local gateway can forward text to a remote provider. Prompts may be stored or billed. Use HTTPS for the dashboard and provider. HTTP is allowed for private networks and exposes keys and excerpts in transit. The active OpenAI-compatible connection includes a plaintext key in `control/ai-provider.json` (owner access only). Protect the control volume and host backups. Disable AI to remove the saved connection. Revoke keys at the issuing service when no longer needed.
+Choose a trusted model without tools or untrusted filters. Even a local gateway can forward text to a remote provider. Prompts may be stored or billed. Use HTTPS for the dashboard and provider. HTTP is allowed for private networks and exposes keys and excerpts in transit. Saved OpenAI-compatible credentials are stored in plaintext in `control/ai-provider.json` (owner access only). Protect the control volume and host backups. Disable AI to remove the saved connection. Revoke keys at the issuing service when no longer needed.
 
 1. Enter a base URL reachable from the web container and, for background analysis, the mail worker. Enter the API key without the Bearer prefix. Blank reuses a saved key only for the same base URL.
 2. **Find models** calls GET `/models` relative to the base. If discovery is restricted, enter the exact model ID manually. **Test connection** and **Verify and enable** each make one non-streaming POST to `/chat/completions` with fictional text on compatible providers. Neither sends campaign data. Only the latter saves the connection. Start in Manual mode and review an excerpt before enabling background processing.
@@ -43,6 +43,20 @@ Choose a trusted model without tools or untrusted filters. Even a local gateway 
 4. Select **Analyse excerpt**. The request contains the reviewed text, a system prompt, optional style instructions and model settings. The result is advisory. Check the original sender, request and message before relying on it.
 5. Edit any suggested reply and choose **Save local draft** to keep a private draft with the request. This replaces any earlier local draft. It is included in campaign backups. Copy the text into Gmail manually if appropriate. Check existing scheduled replies separately to avoid duplicates.
 
+
+### AI routing
+
+1. Keep the existing default or enable one provider. Use the provider form to find another model, enter a nickname and choose **Save as additional model**. You can save multiple models on the same server. Up to 20 additional connections are supported.
+2. In **Settings → AI routing**, test a named model, select a primary and optional fallback in each row, and **Save routing**. Replace a model in every row before removing it. Updating the default affects all rows using Default.
+3. Start with manual analysis. Review the task and destinations on a conversation before submitting the excerpt. Choose **Drafting responses** to request draft assistance directly. Rewrites use the separate rewriting row. Original requests, reminders and rules-based templates do not require AI.
+
+Before routing is saved, v0.16 behaviour continues. For background analysis with saved routes, Python checks the redacted excerpt for legal wording, refusals and receipt phrases, in that order. Other ambiguous mail uses Inbox classification. Keyword selection can be wrong. Normal verified receipts may be processed without a model. Saved routing also makes new refusal replies eligible for background analysis when Assisted or Automatic is enabled. Manual task selection overrides the suggested task.
+
+Matching analysis and drafting routes share one model call. If the routes differ and a reply is useful, a second call can share the same excerpt with the drafting model. **Local only** restricts the selected task to native Ollama, including its fallback, and skips separate drafting unless drafting is also local only. Select Local only on all relevant rows to keep all those tasks local. OpenAI-compatible gateways may forward requests. Unlisted cannot verify what a private server does upstream.
+
+An explicitly configured fallback gets one attempt after a network failure, timeout, HTTP 408, 429 or 5xx. There is no retry for authentication failure or invalid model output. An upstream gateway must expose a limit as an error status for this to work. The first provider may already have processed the request on timeout. Routing never changes sending permissions.
+
+**Model usage** shows successful and failed calls and fallback attempts by task and model. It counts campaign calls, not tokens, cost or remaining subscription quota. Counters in control/ai-usage.json contain no prompts or replies. Up to 200 recent task/model combinations are retained. Disabling AI removes all saved connections and routes, but preserves usage and analysis history.
 
 ### Editing a reply
 
@@ -142,7 +156,7 @@ Use an x86-64 Linux host with rootful Docker, Compose v2, Bash, curl and OpenSSL
 
 ```bash
 mkdir unlisted-service && cd unlisted-service
-release=https://github.com/erbmur/unlisted-app/releases/download/v0.16.0
+release=https://github.com/erbmur/unlisted-app/releases/download/v0.17.0
 curl -fsSLO "$release/compose.registry.yaml"
 curl -fsSLO "$release/install.sh"
 less install.sh
@@ -166,7 +180,7 @@ Back up your deployment first, pause sending and let current jobs finish. Keep t
 
 If switching from a v0.3.0 source build, download the new compose.registry.yaml asset into your existing deployment folder. Use `docker compose -f compose.registry.yaml --profile mail` in place of `docker compose --profile mail` below. Keep using that file for future operations. Check your port binding and any local customisations first.
 
-Set UNLISTED_VERSION in the deployment .env to the desired compatible tag, for example 0.16.0. Run as your Docker administrator.
+Set UNLISTED_VERSION in the deployment .env to the desired compatible tag, for example 0.17.0. Run as your Docker administrator.
 
 ```bash
 docker compose --profile mail pull

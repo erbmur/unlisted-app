@@ -5,6 +5,7 @@ import re
 import socket
 from urllib.parse import urlsplit
 import httpx
+from routing import Unavailable
 
 
 def endpoint(raw,networks):
@@ -23,7 +24,7 @@ def endpoint(raw,networks):
         results=socket.getaddrinfo(p.hostname,p.port or (443 if p.scheme=='https' else 80),type=socket.SOCK_STREAM)
         ips=[ipaddress.ip_address(r[4][0]) for r in results]
     except (ValueError,OSError,UnicodeError):
-        raise ValueError('Cannot resolve the API host from this container.') from None
+        raise Unavailable('Cannot resolve the API host from this container.') from None
     def allowed(ip):
         if ip.version==6 and ip.ipv4_mapped:
             ip=ip.ipv4_mapped
@@ -55,8 +56,8 @@ def request(target,path,token,payload=None):
                 raise RuntimeError('API access denied. Check the API key, model permissions and allowed endpoints.')
             if res.status_code==404:
                 raise RuntimeError('API path or model not found. For Open WebUI try the /api base.')
-            if res.status_code==429:
-                raise RuntimeError('Provider rate limit or quota reached. Retry later.')
+            if res.status_code in (408,429) or res.status_code>=500:
+                raise Unavailable('Provider unavailable or rate limited (HTTP '+str(res.status_code)+').')
             if res.is_redirect:
                 raise RuntimeError('Redirect blocked. Enter the final API base URL.')
             res.raise_for_status()
@@ -69,6 +70,12 @@ def request(target,path,token,payload=None):
             if not isinstance(obj,dict) or 'error' in obj:
                 raise ValueError()
             return obj
+    except Unavailable:
+        raise
+    except (httpx.TimeoutException,httpx.NetworkError) as exc:
+        if 'certificate' in str(exc).lower():
+            raise ValueError('API certificate validation failed.') from None
+        raise Unavailable('Cannot reach the model provider.') from None
     except RuntimeError as exc:
         raise ValueError(str(exc)) from None
     except httpx.HTTPStatusError as exc:

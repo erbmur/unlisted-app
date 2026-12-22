@@ -72,11 +72,86 @@ function render(){
  }
 }
 function field(key,label,val='',type='text',extra=''){return `<label>${label}<input type="${type}" name="${key}" value="${esc(val)}" ${extra}></label>`}
+function savedModels(){
+ return {default:{...data.ai,name:'Default'},...data.ai?.pool}
+}
+function routeText(task){
+ const models=savedModels(),row=data.ai?.routes?.[task]||{primary:'default'};
+ const describe=k=>models[k].model+' at '+models[k].endpoint;
+ return describe(row.primary)+(row.fallback?' → fallback '+describe(row.fallback):'')+(row.local?' · local only':'')
+}
+function destinations(task){
+ const rules=data.ai?.routes;
+ let text=routeText(task);
+ if(rules&&task!=='draft'){
+  if(rules[task].local&&!rules.draft.local)text+=' · separate drafting disabled for this local task';
+  else if(['primary','fallback','local'].some(k=>rules[task][k]!==rules.draft[k]))text+=' · if a reply is needed, draft with '+routeText('draft')
+ }
+ return text
+}
+function routeChoice(task){
+ if(!data.ai?.routes)return '<small>'+esc(data.ai?.endpoint)+'</small>';
+ return `<label>Task<select id="taskChoice">${Object.entries(data.routingTasks).filter(([k])=>k!=='rewrite').map(([k,name])=>`<option value="${esc(k)}" ${task===k?'selected':''}>${esc(name)}</option>`).join('')}</select></label><p id="taskDestination">${esc(destinations(task))}</p>`
+}
+function routeBadge(x){
+ return x?x.profile+' · '+x.model+(x.fallback?' (fallback)':''):''
+}
+function routingPanel(){
+ const c=data.ai;
+ if(!c?.model||!data.routingTasks)return '';
+ const models=Object.entries(savedModels());
+ const pick=(val,none)=> (none?'<option value="">None</option>':'')+models.map(([k,p])=>`<option value="${esc(k)}" ${val===k?'selected':''}>${esc(p.name+' · '+p.model)}</option>`).join('');
+ return `<div class="card" id="routing"><div class="spread"><h2>AI routing</h2><span class="pill">${models.length} saved</span></div>
+ <p>Use the provider form above to save more models. Each test uses fictional text for compatible gateways or checks local availability for Ollama.</p>
+ ${models.map(([k,p])=>`<div class="event"><div class="spread"><b>${esc(p.name)} · ${esc(p.model)}</b><div class="flex">${btn('Test','aiCheckSaved',k)}${k==='default'?'':btn('Remove','aiRemove',k)}</div></div><small>${p.provider==='openai'?'OpenAI compatible':'Ollama'} · ${esc(p.endpoint)}</small></div>`).join('')}
+ <p id="routeStatus" role="status"></p>
+ <p>Local only requires native Ollama for both choices. A temporary outage or rate limit permits one fallback. Without a fallback, the task stops. Use trusted servers.</p>
+ <p>Background analysis picks one task from the message wording. Each task has its own privacy settings. A separate drafting model may also receive the excerpt when a reply is useful. Local-only tasks skip that step unless drafting is also local only.</p>
+ ${Object.entries(data.routingTasks).map(([task,title])=>{
+ const r=c.routes?.[task]||{primary:'default'};
+ return `<div class="event" data-route="${esc(task)}"><div class="spread"><b>${esc(title)}</b><label><input type="checkbox" class="localOnly" ${r.local?'checked':''}> Local only</label></div>
+ <div class="pair"><label>Primary<select class="primaryModel">${pick(r.primary,false)}</select></label><label>Fallback<select class="backupModel">${pick(r.fallback,true)}</select></label></div></div>`
+ }).join('')}
+ <div class="actions">${btn('Save routing','routeSave','','primary')}</div>
+ <details><summary>Model usage</summary><p>Counts of campaign calls, excluding connection tests. Fallback calls also count towards success or failure. Refresh for new activity.</p>
+ ${(data.aiUsage||[]).slice().reverse().map(x=>`<div class="event"><b>${esc(x.task)} · ${esc(x.name)} · ${esc(x.model)}</b><p>${x.success} succeeded · ${x.failed} failed · ${x.fallback} fallback</p><small>Last call · ${esc(stamp(x.last))}</small></div>`).join('')||'<p>No calls recorded yet.</p>'}</details></div>`
+}
+async function routeAction(c,v){
+ const destination=data.ai;
+ if(c==='aiCheckSaved'){
+  const el=id('routeStatus');el.textContent='Checking connection…';
+  try{el.textContent=(await api('/api/action',{op:c,id:v,destination})).message}catch(e){el.textContent=e.message}
+  return
+ }
+ if(c==='aiAdd'){
+  const form=id('aiSettings'),vals=connectionValues(Object.fromEntries(new FormData(form)));
+  if(!form.reportValidity())return;
+  if(!vals.name.trim())throw Error('Give this model a name first.');
+  await change(c,{...vals,destination});
+ }else if(c==='aiRemove'){
+  if(!confirm('Remove this model and its saved connection?'))return;
+  await change(c,{id:v,destination})
+ }else{
+  const routes={};
+  for(const el of document.querySelectorAll('[data-route]')){
+   const primary=el.querySelector('.primaryModel').value,fallback=el.querySelector('.backupModel').value,local=el.querySelector('.localOnly').checked;
+   if(local&&[primary,fallback].some(k=>k&&savedModels()[k].provider==='openai'))throw Error('Choose native Ollama for local-only tasks.');
+   if(primary===fallback)throw Error('Choose a different fallback or None.');
+   routes[el.dataset.route]={primary,fallback,local}
+  }
+  if(!confirm('Use these models for future tasks? Selected fallback providers can receive the same excerpts. Background analysis uses these routes without preview when enabled. Saving resets pending analyses.'))return;
+  await change(c,{routes,destination})
+ }
+ id('routing')?.scrollIntoView({block:'start'})
+}
+document.addEventListener('change',e=>{
+ if(e.target.id==='taskChoice')id('taskDestination').textContent=destinations(e.target.value)
+});
 function aiSettings(){
  const c=data.ai||{},compatible=c.provider==='openai';
  return `<form class="card" data-op="aiSave" id="aiSettings" autocomplete="off">
  <div class="spread"><h2>AI provider</h2><span class="pill">${c.model?esc(c.mode||'manual'):'Off'}</span></div>
- <p>${c.model?'Active · '+esc(c.model)+' at '+esc(c.endpoint):'Choose a provider for inbox analysis and Outbox rewrites.'} Saving replaces the active connection.</p>
+ <p>${c.model?'Active · '+esc(c.model)+' at '+esc(c.endpoint):'Choose a provider for inbox analysis and Outbox rewrites.'} The default handles unassigned tasks. Save additional models below, then assign tasks in AI routing.</p>
  <div class="pair"><label>Provider<select name="provider"><option value="ollama">Ollama · local</option><option value="openai" ${compatible?'selected':''}>OpenAI compatible · Open WebUI and others</option></select></label>
  ${field('endpoint','API base URL',c.endpoint||'','url','required placeholder="'+(compatible?'https://your-webui/api':'http://spark:11434')+'"')}</div>
  <div id="compatibleFields" ${compatible?'':'hidden'}>
@@ -91,13 +166,15 @@ function aiSettings(){
  <datalist id="localModels"></datalist><select id="modelPick" aria-label="Available models" hidden></select></div>
  <div class="flex actions">${btn('Find models','aiModels')}${btn('Test connection','aiTest')}</div></div>
  <p id="modelStatus" role="status">Use the address reachable from both containers.</p>
+ ${c.model?`<div class="event"><b>Additional model</b><p>Enter the provider and model above. Give the connection a name to save it without replacing your default. Saving reloads Settings.</p>${field('name','Model nickname','','text','maxlength="60" placeholder="e.g. Spark Qwen"')}<div class="actions">${btn('Save as additional model','aiAdd')}</div></div>`:''}
  <label>Inbox analysis<select name="mode">${['manual','assisted','automatic'].map((k,i)=>`<option value="${k}" ${c.mode===k?'selected':''}>${['Manual · analyse on demand','Assisted · suggest labels','Automatic · apply routine labels'][i]}</option>`).join('')}</select></label>
  <p>Manual lets you review each excerpt. Assisted and Automatic send ambiguous new replies after sync. Redaction can miss personal details. Automatic can apply high-confidence receipt and progress labels. Campaign decisions and outgoing permissions are separate. Saving cancels pending analyses.</p>
  <label>Style instructions (optional)<textarea name="instructions" maxlength="600" rows="2" placeholder="Use two short sentences.">${esc(c.instructions)}</textarea></label>
  <label><input type="checkbox" name="notify" ${c.notify?'checked':''}> Notify me after background analysis (counts only, via Notifications)</label>
- <div class="flex"><button class="primary">Verify and enable</button>${c.model?btn('Disable AI','aiOff'):''}</div></form>`
+ <div class="flex"><button class="primary">${c.model?'Update default':'Verify and enable'}</button>${c.model?btn('Disable AI','aiOff'):''}</div></form>`
 }
 function connectionValues(vals){
+ vals.routingId=data.ai?.routingId;
  if(vals.provider==='openai'){
   vals.connection=data.ai?.connection;
   if(vals.clearKey&&vals.apiKey)throw Error('Enter a replacement key or choose to remove it.');
@@ -142,7 +219,9 @@ function interpretation(a,ref){
    (a.status==='suggested'?btn('Accept label','aiAccept',ref,'primary'):'')+btn('Dismiss','aiDismiss',ref));
  return `<div class="guidance" data-analysis="${esc(a.id)}">
  <b>${sample?'Fictional example':'AI'} · ${esc(aiName(a.category))}</b>
- <small>${esc(a.confidence)} confidence (model estimate) · ${esc(a.status)} · ${esc(a.origin)} · ${esc(a.model)} ${esc(stamp(a.date))}</small>
+ <small>${esc(a.confidence)} confidence (model estimate) · ${esc(a.status)} · ${esc(a.origin)} · ${esc(routeBadge(a.route)||a.model)} ${esc(stamp(a.date))}</small>
+ ${a.route?.draftRoute?'<small>Draft · '+esc(routeBadge(a.route.draftRoute))+'</small>':''}
+ ${a.route?.draftSkipped?'<p>Draft skipped due to routing restrictions or an unavailable drafting model.</p>':''}
  <details ${a.status==='dismissed'?'':'open'}><summary>Model interpretation</summary>
  <p>${aiFormat(a.summary)}</p><b>Suggested next step</b><p>${aiFormat(a.next_step)}</p>
  <p>Verify the original and sender. A label alone does not confirm deletion. Check the request status above.</p>
@@ -161,13 +240,13 @@ function aiPanel(d,ref){
  panel+=`<div id="savedAnalysis" data-last="${esc(d.analysis?.id)}">${interpretation(d.analysis,ref)}</div>`;
  if(!c?.model)return panel+'<div class="guidance"><b>AI is off</b><p>Connect an AI provider to review a saved or pasted reply.</p>'+btn('Open AI settings','aiSettings')+'</div>';
  const paste=!d.excerpt?.trim();
- return panel+`<details class="guidance" id="aiPanel" ${paste?'open':''}><summary>${d.analysis?'Reanalyse':'Review with AI'} · ${esc(c.model)}</summary>
+ return panel+`<details class="guidance" id="aiPanel" ${paste?'open':''}><summary>${d.analysis?'Reanalyse':'Review with AI'} · ${c.routes?'Task routing':esc(c.model)}</summary>
  ${paste?`<p>Search Gmail for <code>${esc(ref)}</code>. Paste only the broker’s reply below. Pasted text stays out of your campaign history.</p>
  <label>Reply from Gmail<textarea id="aiPaste" rows="5" maxlength="4000" placeholder="Paste the reply body without headers, signatures or quoted messages"></textarea></label>
  <div class="flex actions">${btn('Preview redacted text','aiPreview',ref)}<small>Up to 4,000 characters · No AI call yet</small></div>`:''}
  <div id="aiReview" ${paste?'hidden':''}>
  <p>Check the excerpt for personal information and remove quoted text. Redaction is approximate. This service may forward text to other providers or retain prompts. Results replace the previous analysis in local storage, including for pasted replies.</p>
- <label>Text to send to ${esc(c.endpoint)}<textarea rows="6" id="aiExcerpt" maxlength="4000">${esc(d.excerpt||'')}</textarea></label>
+ ${routeChoice(d.aiTask||"inbox")}<label>Text to send<textarea rows="6" id="aiExcerpt" maxlength="4000">${esc(d.excerpt||'')}</textarea></label>
  <div class="flex actions">${btn(sample?'Show example':'Analyse excerpt','aiAnalyse',ref,'primary')}<small>Up to 4,000 characters</small></div>
  <div id="aiResult" aria-live="polite"></div></div></details>`
 }
@@ -178,7 +257,7 @@ async function analyseReply(ref){
  input.readOnly=true;
  try{
   const a=sample?{category:'advertising_opt_out',confidence:'high',status:'suggested',origin:'demo',model:'Example',summary:'The sender points to advertising preferences without confirming erasure.',next_step:'Check the official privacy page and ask for a separate erasure response.',reply:'Thank you for your response. Could you confirm whether my erasure request has been processed separately from the advertising opt-out?'}:
-    await api('/api/action',{op:'aiAnalyse',ref,previous:id('savedAnalysis').dataset.last||null,revision:openedRevision,excerpt,destination:data.ai});
+    await api('/api/action',{op:'aiAnalyse',ref,task:id('taskChoice')?.value,previous:id('savedAnalysis').dataset.last||null,revision:openedRevision,excerpt,destination:data.ai});
   if(!result.isConnected||!id('modal').open||input.value.trim()!==excerpt||id('aiReview').hidden)return;
   id('savedAnalysis').textContent='';
   id('savedAnalysis').dataset.last=a.id||'';
@@ -257,7 +336,7 @@ function downloadCSV(){
  link.download='unlisted-'+data.analytics.today+'.csv';link.click();setTimeout(()=>URL.revokeObjectURL(link.href),30000)
 }
 function releases(){
- const u=data.updates||{current:'0.16.0'};
+ const u=data.updates||{current:'0.17.0'};
  return `<div class="card"><div class="spread"><h2>Software updates</h2><span class="pill">Installed v${esc(u.current)}</span></div>
  <p>${u.failed?'Check failed. Try again later. ':''}${u.available?'Update available · v'+esc(u.latest):u.latest&&!u.failed?'Up to date':!u.checked?'No checks yet':''} ${u.checked?' · '+esc(stamp(u.checked)):''}</p>
  <div class="flex">${btn('Check now','checkRelease')}${btn(u.automatic?'Disable daily checks':'Enable daily checks','watchRelease',u.automatic?'off':'on')}<a style="color:var(--accent)" href="https://github.com/erbmur/unlisted-app/releases/latest" target="_blank" rel="noreferrer">View release ↗</a></div>
@@ -300,8 +379,8 @@ function settings(){
  <form data-op="gmail" class="card" style="margin-top:16px"><h2>Gmail</h2><p>${data.connection?'Last verified '+esc(stamp(data.connection.date)):data.gmail?'Key stored • Test needed':'No key configured'}</p>
  ${data.preview?field('password','App password (leave blank to retest)','','password','autocomplete="new-password"')+'<p>Uses SMTP and IMAP login only. Stores the key on this host after success. Use HTTPS or an SSH tunnel.</p><button>Test and save</button>':btn('Check inbox','sync')}</form></div></div>
  <div class="pair"><div class="card"><h2>Snapshots</h2><p>Local records, including correspondence. Credentials are separate.</p>${btn('Create snapshot','backup')}${data.backups.map(x=>`<div class="event spread"><small>${esc(x)}</small>${data.preview?btn('Restore','restore',x):''}</div>`).join('')}</div>
- <div class="card"><h2>System</h2><p>Unlisted 0.16.0 · Read-only MCP and report key</p><code>SHA-256 · ${esc(data.fingerprint)}</code><div class="flex actions">${btn('Rotate key','rotate')}${btn('Refresh directory','refresh')}</div><p>Refreshing the registry may change brokers and draft recipients.</p></div></div>
- ${releases()}${aiSettings()}${notifications()}<div class="card"><h2>Mailbox jobs</h2>${data.jobs.length?data.jobs.map(x=>'<details><summary>'+esc(stamp(x.started)+' • '+x.stage)+'</summary><pre>'+esc(JSON.stringify(x,null,2))+'</pre></details>').join(''):'No jobs recorded in this instance.'}</div>`
+ <div class="card"><h2>System</h2><p>Unlisted 0.17.0 · Read-only MCP and report key</p><code>SHA-256 · ${esc(data.fingerprint)}</code><div class="flex actions">${btn('Rotate key','rotate')}${btn('Refresh directory','refresh')}</div><p>Refreshing the registry may change brokers and draft recipients.</p></div></div>
+ ${releases()}${aiSettings()}${routingPanel()}${notifications()}<div class="card"><h2>Mailbox jobs</h2>${data.jobs.length?data.jobs.map(x=>'<details><summary>'+esc(stamp(x.started)+' • '+x.stage)+'</summary><pre>'+esc(JSON.stringify(x,null,2))+'</pre></details>').join(''):'No jobs recorded in this instance.'}</div>`
 }
 function show(html){id('detail').innerHTML=html;if(!id('modal').open)id('modal').showModal();id('modal').scrollTop=0}
 function contactPanel(key,info,d=null,ref=''){
@@ -347,7 +426,7 @@ async function editReply(value){
  <label>Message<textarea id="editBody" rows="12" maxlength="${label==='ai-reply'?3000:6000}">${esc(draft.body)}</textarea></label>
  <div class="flex actions">${btn('Restore original','editOriginal')}${ai?btn('Rewrite with AI','editPreview'):''}</div>
  ${ai?`<section id="rewriteReview" hidden><h3>Review before sharing</h3>
- <p>Only the text below and your instructions go to ${esc(data.ai.model)} at ${esc(ai)}. This service may forward text to a cloud provider. Redaction can miss details. Remove anything private.</p>
+ <p>Only the text below and your instructions go to ${esc(routeText("rewrite"))}. This service may forward text to a cloud provider. Redaction can miss details. Remove anything private.</p>
  <label>Recent correspondence and draft<textarea id="editExcerpt" rows="8" maxlength="8500"></textarea></label>
  <label>Instructions (optional)<textarea id="editInstructions" rows="2" maxlength="600" placeholder="Keep it polite and ask whether they hold any records."></textarea></label>
  ${btn('Generate suggestion','editGenerate')}<p id="editStatus" role="status"></p>
@@ -380,7 +459,7 @@ async function editAction(c){
    const result=await api('/api/action',{op:'editRewrite',...base,destination:data.ai,excerpt:id('editExcerpt').value,instructions:id('editInstructions').value});
    if(!body.isConnected||!id('modal').open)return;
    id('rewriteText').textContent=result.body;id('rewriteResult').hidden=false;
-   id('editStatus').textContent='Check the wording and add your signature if needed. Your draft is unchanged.';
+   id('editStatus').textContent=routeBadge(result.route)+' · Check the wording and add your signature if needed. Your draft is unchanged.';
    id('rewriteResult').scrollIntoView({block:'nearest'})
   }finally{if(body.isConnected&&id('rewriteResult').hidden)id('editStatus').textContent='Draft unchanged.'}
   return
@@ -528,7 +607,7 @@ async function change(op,vals={}){
  }
  if(op==='housekeeping'&&vals.enabled&&!confirm('Allow automatic archiving after the grace period?'+(vals.trash?' Older archived messages will also move to Gmail Bin and can be permanently deleted by Gmail.':'')))return;
  if(op==='processing'&&vals.recover&&!confirm('Restore reminder eligibility for the listed acknowledgements? This does not enable sending.'))return;
- if(op==='aiSave')connectionValues(vals);
+ if(op==='aiSave'){connectionValues(vals);if(data.ai?.routes&&!confirm('Update the default connection for all tasks assigned to Default?'))return}
  if(op==='aiSave'&&vals.mode!=='manual'&&!confirm('Allow the worker to send redacted excerpts of new matched replies to '+vals.endpoint+' without preview? Personal details may remain.'))return;
  if(prompts[op]&&!confirm(prompts[op]))return;
  if(['note','read','unread','resolve','reopen','form','approve','revoke','reject'].includes(op))vals.revision=openedRevision;
@@ -555,6 +634,8 @@ document.addEventListener('click',e=>{
   return
  }
  guard(async()=>{
+ if(['aiAdd','aiRemove','aiCheckSaved','routeSave'].includes(c))return routeAction(c,v);
+ if(c==='aiOff'&&!confirm('Disable AI and remove all saved model connections and routes?'))return;
  if(c==='editReply')return editReply(v);
  if(c.startsWith('edit'))return editAction(c);
  if(c==='replyApprove'||c==='replyCancel'){

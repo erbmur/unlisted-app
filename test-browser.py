@@ -73,6 +73,29 @@ window.addEventListener('load', async () => {
   form.provider.value='ollama';
   form.provider.dispatchEvent(new Event('change',{bubbles:true}));
   if(!id('compatibleFields').hidden)throw Error('Ollama switch');
+  const previousAI=data.ai;
+  data.ai={endpoint:'http://spark:11434',model:'local',pool:{second:{provider:'openai',model:'gpt-example',name:'Gateway',endpoint:'https://example.org/api'}}};
+  data.routingTasks={inbox:'Inbox classification',receipt:'Routine acknowledgements',refusal:'Complex refusals',legal:'Legal interpretation',draft:'Drafting responses',rewrite:'Rewriting emails'};
+  id('content').insertAdjacentHTML('beforeend',routingPanel());
+  if(document.querySelectorAll('[data-route]').length!==6)throw Error('Task routing');
+  const routingRow=document.querySelector('[data-route=rewrite]');
+  routingRow.querySelector('.primaryModel').value='second';
+  routingRow.querySelector('.backupModel').value='default';
+  document.querySelector('[data-route=inbox] .localOnly').checked=true;
+  if(document.documentElement.scrollWidth>innerWidth+1)throw Error('Routing overflow');
+  const savedConfirm=window.confirm;
+  window.confirm=()=>true;
+  let chosen=null;
+  api=async(path,d)=>{
+    if(d?.op==='routeSave'){chosen=d.routes;return {message:'Verified'};}
+    return liveApi(path,d)
+  };
+  await click('[data-c=routeSave]');
+  api=liveApi;
+  window.confirm=savedConfirm;
+  if(!chosen?.inbox.local||chosen.rewrite.primary!=='second'||chosen.rewrite.fallback!=='default')throw Error('Routing selections lost');
+  data.ai=previousAI;
+  delete data.routingTasks;
   if (document.querySelector('form[data-op="notifications"] select').value !== 'off') throw Error('Notifications must default off');
   const prefs = document.querySelector('form[data-op="notifications"]');
   const url = prefs.elements.namedItem('url');

@@ -24,7 +24,7 @@ import mode as b, automation, threads
 import alerts
 import housekeeping, correspondence
 import insights, updates, outcomes, processing
-import local_ai
+import local_ai, routing
 snapshot=b.summary
 
 
@@ -124,7 +124,7 @@ def dashboard(s):
     directory=sorted([dict(key=k,name=v['name'],contact=contacts.view(v),email=bool(v.get('email')),excluded=k in skip) for k,v in s['brokers'].items()],key=lambda x:x['name'].lower())
     recover=processing.recovery(s)
     return dict(replyPolicy=correspondence.public(s),housekeeping=housekeeping.panel(s),processing=processing.level(s),recover=recover,recoverKey=b.digest(recover),actions=s.get('desk_actions',[]),
-                ai=local_ai.config(),analytics=insights.campaign(s,rows),updates=updates.status(),notifications=alerts.public(),automation=automation.health(),stats=b.summary(s),items=rows,brokers=directory,profile=profile,config=b.config(),
+                routingTasks=routing.TASKS,aiUsage=list(routing.usage().values()),ai=local_ai.config(),analytics=insights.campaign(s,rows),updates=updates.status(),notifications=alerts.public(),automation=automation.health(),stats=b.summary(s),items=rows,brokers=directory,profile=profile,config=b.config(),
                 places={k:v[0] for k,v in person.laws.PLACES.items()},preview=locked(),backups=backups(),
                 gmail=(PRIVATE/'gmail-key').is_file(),connection=readfile(b.CONTROL/'checked.json'),
                 events=s.get('desk_log',[]),jobs=readfile(b.ROOT/'job-history.json',[]),
@@ -135,7 +135,8 @@ def ensure(ok,why):
 
 def action(d):
     op=d.get('op')
-    if op in ("aiModels","aiTest","aiSave","aiOff"): return local_ai.configure(d)
+    if op in ('routeSave','aiRemove'): return routing.modify(d)
+    if op in ("aiAdd","aiCheckSaved","aiModels","aiTest","aiSave","aiOff"): return local_ai.configure(d)
     if op=="editRewrite": return editor.rewrite(d,lock)
     if op=="aiAnalyse": return local_ai.analyse(d,lock)
     if op in ('pause','stop'):
@@ -338,7 +339,7 @@ def action(d):
                 return dict(message=message)
             if op=='detail':
                 info=outcomes.inspect(s,r)
-                return dict(versions=r.get("reply_versions",[]),contact=contacts.view(broker),suggestedContact=contacts.suggestion(s,r,local_ai.current(local_ai.results(),ref,r)),steps=r.get('desk_steps',{}),ticket=r.get('their_ref'),held=bool(b.reasons(s,r)),senderCheck=info,check=b.digest(info),analysis=local_ai.current(local_ai.results(),ref,r),excerpt=local_ai.preview(s,r) if local_ai.config() else '',suggestion=r.get('desk_suggestion'),stale=r.get('desk_suggestion',{}).get('source')!=local_ai.source(r),revision=threads.revision(r,queue),notes=r.get('desk_notes',[]),
+                return dict(aiTask=routing.detect(local_ai.preview(s,r)),versions=r.get("reply_versions",[]),contact=contacts.view(broker),suggestedContact=contacts.suggestion(s,r,local_ai.current(local_ai.results(),ref,r)),steps=r.get('desk_steps',{}),ticket=r.get('their_ref'),held=bool(b.reasons(s,r)),senderCheck=info,check=b.digest(info),analysis=local_ai.current(local_ai.results(),ref,r),excerpt=local_ai.preview(s,r) if local_ai.config() else '',suggestion=r.get('desk_suggestion'),stale=r.get('desk_suggestion',{}).get('source')!=local_ai.source(r),revision=threads.revision(r,queue),notes=r.get('desk_notes',[]),
                             review=b.review(s,r),state=r['state'],history=r.get('log',[]),
                             resolved=bool(b.reasons(s,r) and not b.review(s,r)),subject=r.get('subject'),body=r.get('body'),sent=r.get('desk_out',[]),
                             incoming=r.get('desk_in',[]),url=addresses.form_url(broker),to=broker.get('email'),

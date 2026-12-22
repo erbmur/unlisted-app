@@ -81,7 +81,7 @@ def run(s,key,minute,live,manual=None):
                     entry['kind']=result['kind']='redirect'
                 else:
                     outcomes.process(s,r,entry,result)
-                if entry['kind']=='redirect':
+                if entry['kind']=='redirect' or (entry['kind']=='refused' and local_ai.config().get('routes')):
                     local_ai.mark(entry)
                 if entry['kind'] in ('unclear','unconfirmed','stranger','unknown'):
                     if outcomes.inspect(s,r)['classification'] not in outcomes.CLEAR:

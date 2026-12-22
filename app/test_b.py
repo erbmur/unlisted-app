@@ -335,13 +335,13 @@ with tempfile.TemporaryDirectory() as temp, patch.dict(os.environ,FDB_HOME=temp,
     with patch.object(updates.httpx,'get') as get:
         updates.daily()
         get.assert_not_called()
-        get.return_value.json.return_value=dict(tag_name='v0.17.0')
+        get.return_value.json.return_value=dict(tag_name='v0.18.0')
         api.action(dict(op='watchRelease',ref='on'))
         updates.daily()
         updates.daily()
         get.assert_called_once()
         assert get.call_args.args==(updates.SOURCE,) and updates.status()['available']
-        get.return_value.json.return_value=dict(tag_name='v0.16.0')
+        get.return_value.json.return_value=dict(tag_name='v0.17.0')
         op('checkRelease')
         assert not updates.status()['available']
         get.side_effect=updates.httpx.ConnectError('offline')
@@ -557,12 +557,12 @@ with tempfile.TemporaryDirectory() as temp, patch.dict(os.environ,FDB_HOME=temp,
     rejected_editor(**dict(save,label='request'))
     rejected_editor(**dict(save,revision=old['revision']))
     cfg=dict(endpoint='http://localhost:11434',model='sample')
-    with patch.object(local_ai,'config',return_value=cfg),patch.object(local_ai,'connect'),patch.object(local_ai,'verify'),patch.object(local_ai,'call') as model:
+    with patch.object(local_ai,'config',return_value=cfg),patch.object(local_ai,'private_config',return_value=cfg),patch.object(local_ai,'connect'),patch.object(local_ai,'verify'),patch.object(local_ai,'call') as model:
         excerpt=api.action(dict(save,op='editPreview',body='Test test@example.org'))['excerpt']
         assert 'live outside' in excerpt and 'test@example.org' not in excerpt
         model.return_value={'message':{'content':'{"body":"Rewritten"}'}}
         rewrite=dict(save,op='editRewrite',destination=cfg,instructions='Make it brief',excerpt=excerpt)
-        assert api.action(rewrite)==dict(body='Rewritten')
+        assert api.action(rewrite)['body']=='Rewritten'
         assert read_editor()['body']==old['body'] and 'Make it brief' in str(model.call_args)
         rejected_editor(**dict(rewrite,destination={}))
     api.action(save)
@@ -1035,3 +1035,108 @@ with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ,FDB_HOME=tmp,VI
         smtp.assert_not_called()
         srv.shutdown()
     print('PASS OpenAI-compatible routes, key isolation, chat test, analysis, rewrites, background processing and no mail')
+
+# Pool and routing, including actual HTTP failure handling with synthetic model responses.
+import routing
+with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ,FDB_HOME=tmp,VIEW_KEY='q'*40), patch('smtplib.SMTP_SSL') as smtp:
+    api.PRIVATE=b.ROOT=b.CONTROL=Path(tmp)
+    (b.CONTROL/'cutover').touch()
+    traces=[]
+    class Routed(OllamaStub):
+        def do_POST(self):
+            payload=json.loads(self.rfile.read(int(self.headers['Content-Length'])))
+            traces.append((self.path,self.headers.get('Authorization'),payload['model']))
+            if self.path=='/api/show':
+                self.respond(dict(capabilities=['completion']))
+                return
+            if self.path=='/v1/chat/completions' and status:
+                self.send_error(status)
+                return
+            item=dict(category='refusal',confidence='medium',summary='Example',next_step='Review',reply='Please clarify.')
+            if 'Rewrite only' in payload['messages'][0]['content']:
+                item=dict(body='Edited response.')
+            result=dict(message=dict(content=json.dumps(item)))
+            self.respond(result if self.path=='/api/chat' else dict(choices=[result]))
+    with HTTPServer(('127.0.0.1',0),Routed) as srv:
+        threading.Thread(target=srv.serve_forever,daemon=True).start()
+        url='http://127.0.0.1:'+str(srv.server_port)
+        status=0
+        default=dict(endpoint=url,model='example:latest')
+        op('aiSave',**default)
+        assert local_ai.config()==default
+        gateway=dict(provider='openai',model='siwc-test',apiKey=token,endpoint=url+'/v1')
+        api.action(dict(op='aiAdd',name='Gateway',destination=default,**gateway))
+        c=local_ai.config()
+        key=next(iter(c['pool']))
+        assert token not in str(c) and not c.get('routes')
+        op('aiCheckSaved',destination=c,id=key)
+        assert traces[-1][1]=='Bearer '+token
+        rules={k:dict(routing.DEFAULT) for k in routing.TASKS}
+        for task in ('inbox','receipt'):
+            rules[task]['local']=True
+        for task in ('legal','refusal','draft','rewrite'):
+            rules[task]=dict(primary=key,fallback='default',local=False)
+        rejected_ai('routeSave',destination=c,routes=dict(rules,inbox=dict(rules['inbox'],fallback=key)))
+        rejected_ai('routeSave',destination=c,routes=dict(rules,inbox=dict(rules['inbox'],primary=key)))
+        op('routeSave',destination=c,routes=rules)
+        rejected_ai('routeSave',destination=c,routes=rules)
+        c=local_ai.config()
+        rejected_ai('aiRemove',destination=c,id=key)
+        rejected_ai('aiSave',routingId=c['routingId'],**gateway)
+        assert local_ai.config()==c
+        traces.clear()
+        for text,task in [('Other topic','inbox'),('Request received','receipt')]:
+            result=local_ai.infer(c,text)
+            assert result['route']['task']==task and result['route']['draftSkipped'] and result['reply']==''
+        assert all(path.startswith('/api/') and not auth for path,auth,_ in traces)
+        for text,task in [('We cannot process this','refusal'),('Legal obligation','legal')]:
+            result=local_ai.infer(c,text)
+            assert result['route']['task']==task and result['route']['profile']=='Gateway'
+        for status in (429,503):
+            traces.clear()
+            result=local_ai.infer(c,'Request denied')
+            assert result['route']['fallback'] and result['route']['model']==default['model']
+            assert [x[0] for x in traces]==['/v1/chat/completions','/api/show','/api/chat']
+        status=401
+        traces.clear()
+        try: local_ai.infer(c,'Request denied')
+        except ValueError: pass
+        else: raise AssertionError('Authentication error bypassed')
+        assert len(traces)==1
+        status=0
+        with patch.object(local_ai,'connect',side_effect=routing.Unavailable('offline')):
+            try: local_ai.infer(c,'Received')
+            except routing.Unavailable: pass
+            else: raise AssertionError('Local-only task failed open')
+        assert len(traces)==1
+        rules['inbox']['local']=False
+        op('routeSave',destination=c,routes=rules)
+        c=local_ai.config()
+        result=local_ai.infer(c,'Other topic')
+        assert result['route']['draftRoute']['model']=='siwc-test'
+        assert any(x['fallback']==2 for x in routing.usage().values())
+        status=0
+        s=storage.load()
+        person.set_profile(s,'Example Person',mailbase.ACCOUNT,'','','United Kingdom','uk','test@example.org',True)
+        s['brokers']['demo']=dict(name='Example Inc',email='privacy@example.org')
+        r=tracker.prepare(s,1)[0]
+        ref=r['ref']
+        tracker.mark_sent(s,[ref])
+        r.update(state='answered',desk_in=[dict(body='We cannot process this.',sender='privacy@example.org',kind='refused')])
+        records.queue(s,s['profile'],s['brokers']['demo'],ref,'answer-refused','Re: '+r['subject'],'Please clarify.')
+        storage.save(s)
+        v=op('editRead',label='answer-refused')
+        rewritten=op('editRewrite',label='answer-refused',revision=v['revision'],destination=c,excerpt='Please clarify.')
+        assert rewritten['route']['profile']=='Gateway' and rewritten['body']=='Edited response.'
+        assert storage.load()==s
+        result=op('aiAnalyse',revision=revision(),destination=c,task='legal',excerpt='Example question')
+        assert result['model']=='siwc-test' and result['route']['task']=='legal'
+        assert token not in str(op('dashboard'))
+        assert token not in str(routing.usage()) and 'Other topic' not in str(routing.usage())
+        op('routeSave',destination=c,routes={k:dict(routing.DEFAULT) for k in routing.TASKS})
+        op('aiRemove',destination=local_ai.config(),id=key)
+        assert token not in str(local_ai.private_config())
+        op('aiOff')
+        smtp.assert_not_called()
+        srv.shutdown()
+    print('PASS routing, fallback, local-only isolation, no auth retry, usage and connection removal')

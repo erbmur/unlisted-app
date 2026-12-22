@@ -10,7 +10,7 @@ import threading
 from urllib.parse import urlsplit
 
 import httpx
-import compat
+import compat, routing
 import mode as b
 import threads
 
@@ -62,8 +62,12 @@ def private_config():
 
 
 def public(saved):
-    return {k:v for k,v in saved.items() if k in ('endpoint','model','provider','mode','instructions',
-        'notify','generation','hasKey','connection')}
+    info={k:v for k,v in saved.items() if k in ('endpoint','model','provider','mode','instructions',
+        'notify','generation','hasKey','connection','routingId','routes')}
+    if saved.get('pool'):
+        info['pool']={k:{field:p[field] for field in ('name','provider','endpoint','model','hasKey') if field in p}
+                      for k,p in saved['pool'].items()}
+    return info
 
 
 def config():
@@ -81,16 +85,15 @@ def key_for(d,raw):
     return value
 
 
-def completion(c,messages,schema,tokens):
+def completion(c,messages,schema,tokens,root=None):
     if c.get('provider')=='openai':
         target=compat.endpoint(c['endpoint'],NETWORKS)
-        saved=private_config()
-        if c!=public(saved):
+        if (root or c)!=config():
             raise ValueError('AI settings changed. Refresh and try again.')
-        return compat.chat(target,saved.get('apiKey',''),c['model'],messages,schema)
+        return compat.chat(target,c.get('apiKey',''),c['model'],messages,schema)
     target=connect(c['endpoint'])
     verify(target,c['model'])
-    if c!=config():
+    if (root or c)!=config():
         raise ValueError('AI settings changed.')
     return call(target,'chat',dict(model=c['model'],stream=False,think=False,format=schema,
                 options=dict(temperature=0.1,num_predict=tokens),messages=messages))
@@ -115,7 +118,7 @@ def connect(raw):
         results=socket.getaddrinfo(p.hostname,p.port or (443 if p.scheme=='https' else 80),type=socket.SOCK_STREAM)
         ips=[ipaddress.ip_address(r[4][0]) for r in results]
     except (OSError,UnicodeError):
-        raise ValueError('Cannot resolve the Ollama host from the web container.') from None
+        raise routing.Unavailable('Cannot resolve the Ollama host from the web container.') from None
     if not ips or not all(any(ip in net for net in NETWORKS) for ip in ips):
         raise ValueError('Only private LAN and loopback addresses are supported.')
     # Resolve once and connect to the checked IP, preserving the TLS hostname.
@@ -129,6 +132,8 @@ def call(target,path,payload=None):
                           headers={'Host':p.netloc,'Accept-Encoding':'identity'},
                           extensions={'sni_hostname':p.hostname},json=payload,
                           follow_redirects=False,timeout=httpx.Timeout(120 if path=='chat' else 12,connect=5)) as res:
+            if res.status_code in (408,429) or res.status_code>=500:
+                raise routing.Unavailable('Ollama unavailable or rate limited.')
             res.raise_for_status()
             buf=bytearray()
             for part in res.iter_bytes():
@@ -139,6 +144,12 @@ def call(target,path,payload=None):
             if not isinstance(obj,dict) or 'error' in obj:
                 raise ValueError()
             return obj
+    except routing.Unavailable:
+        raise
+    except (httpx.TimeoutException,httpx.NetworkError) as exc:
+        if 'certificate' in str(exc).lower():
+            raise ValueError('Ollama certificate validation failed.') from None
+        raise routing.Unavailable('Cannot reach Ollama.') from None
     except (ValueError,httpx.HTTPError,OSError):
         raise ValueError('Ollama request failed. Check the address, model and server logs.') from None
 
@@ -161,6 +172,12 @@ def verify(target,model):
 def configure(d):
     old=b.CONTROL/'ollama.json'
     path=b.CONTROL/'ai-provider.json'
+    if d['op']=='aiCheckSaved':
+        saved=private_config()
+        if not saved or public(saved)!=d.get('destination'):
+            raise ValueError('Reload the current settings.')
+        selected=routing.profiles(saved)[d['id']]
+        return configure(dict(selected,op='aiTest',clearKey=not selected.get('apiKey')))
     if d['op']=='aiOff':
         with guard():
             old.unlink(missing_ok=True)
@@ -192,6 +209,13 @@ def configure(d):
             return dict(message='Installed Ollama model verified. Settings unchanged.')
     else:
         raise ValueError('Unknown provider.')
+    if d['op']=='aiAdd':
+        with guard():
+            saved=private_config()
+            if public(saved)!=d.get('destination'):
+                raise ValueError('Settings changed. Reload before adding a model.')
+            routing.add(saved,dict(options,model=model),d['name'].strip())
+        return dict(message='Additional model saved. Choose its tasks under AI routing.')
     mode=d.get('mode','manual')
     instructions=d.get('instructions','').strip()
     if mode not in ('manual','assisted','automatic') or len(instructions)>600:
@@ -204,7 +228,13 @@ def configure(d):
     if d.get('notify')=='on':
         options.update(notify=True)
     with guard():
-        if provider=='openai':
+        saved=private_config()
+        if saved.get('routingId'):
+            if saved['routingId']!=d.get('routingId'):
+                raise ValueError('Refresh the current routing settings first.')
+            options.update(pool=saved.get('pool',{}),routes=saved.get('routes',{}))
+            routing.save(options)
+        elif provider=='openai':
             b.write(path,options)
             old.unlink(missing_ok=True)
         else:
@@ -255,7 +285,7 @@ def analyse(d,lock):
         text=d.get('excerpt','').strip()
         if not 1<=len(text)<=4000:
             raise ValueError('Review an excerpt of up to 4,000 characters.')
-        answer=infer(c,text)
+        answer=infer(c,text,d.get('task')) if c.get('routes') else infer(c,text)
         with lock,b.storage.one_at_a_time(),guard():
             s=b.storage.load()
             r=validate(s,d)
@@ -265,9 +295,34 @@ def analyse(d,lock):
         BUSY.release()
 
 
-def infer(c,text):
-    messages=[dict(role='system',content=SYSTEM+"\nStyle preferences only: "+c.get("instructions","")),dict(role='user',content=text)]
-    return parse(completion(c,messages,SCHEMA,900))
+def infer(c,text,task=None):
+    routes=c.get('routes') or {}
+    task=(task or routing.detect(text)) if routes else 'inbox'
+    if task not in routing.TASKS or task=='rewrite':
+        raise ValueError('Choose a valid analysis task.')
+    separate=bool(routes and task!='draft' and routes[task]!=routes['draft'])
+    def ask(which):
+        prompt=SYSTEM+'\n'+routing.HINTS.get(which,'')+'\nStyle preferences only: '+c.get('instructions','')
+        if separate and which!='draft':
+            prompt+='\nFor this classification step put only YES in reply if a reply is useful, otherwise leave reply empty. Do not draft text.'
+        messages=[dict(role='system',content=prompt),dict(role='user',content=text)]
+        return routing.dispatch(c,which,lambda profile:parse(completion(profile,messages,SCHEMA,900,c)))
+    answer,info=ask(task)
+    if separate and answer['reply'].strip() and answer['reply'].strip().lower() not in ('no','none','n/a'):
+        answer['reply']=''
+        # A local-only analysis cannot cause a remote follow-up, even on fallback.
+        if routes[task]['local'] and not routes['draft']['local']:
+            info['draftSkipped']=True
+        else:
+            try:
+                draft,info['draftRoute']=ask('draft')
+                answer['reply']=draft['reply']
+            except ValueError:
+                info['draftSkipped']=True
+    elif separate:
+        answer['reply']=''
+    answer['route']=info
+    return answer
 
 
 def parse(result):
@@ -304,10 +359,11 @@ def save_result(ref,r,c,answer,origin,previous):
     prior=current(items,ref,r) or {}
     if prior.get('id')!=previous:
         raise ValueError('Analysis changed. Reopen this conversation.')
-    auto=(origin=='inbox' and c.get('mode')=='automatic' and
+    info=answer.get('route',{})
+    auto=(not info.get('draftSkipped') and origin=='inbox' and c.get('mode')=='automatic' and
           answer.get('category') in ('acknowledgement','processing') and
           answer.get('confidence')=='high' and not answer.get('reply','').strip())
-    item=dict(answer,id=secrets.token_hex(16),source=source(r),model=c['model'],provider=c.get('provider','ollama'),
+    item=dict(answer,id=secrets.token_hex(16),source=source(r),model=info.get('model',c['model']),provider=info.get('provider',c.get('provider','ollama')),
               date=b.now().isoformat(timespec='seconds'),origin=origin,generation=c.get('generation'),
               status='failed' if not answer else 'automatic' if auto else 'suggested')
     items[ref]=item
