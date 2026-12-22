@@ -629,6 +629,7 @@ function timeline(d,r){
 const outcomeNames={done:'Deletion reported',no_record:'No records held',received:'Acknowledgement received',waiting:'Awaiting further response',ignore:'Ignore response',replay:'Trust this reply and reprocess',remember:'Trust domain and reprocess',forget:'Forget domain'};
 const stepNames={verified:'Email verified',submitted:'Form submitted'};
 function stepPanel(d,r,blocked){
+ if(r.state==='form'&&!blocked)return '<div class="card"><h3>Form requested</h3><p>Check that the form covers removal. Only record it after submission. This updates the tracking deadline.</p>'+btn('Record form submission','form',r.ref,'primary')+'</div>';
  const steps=d.steps||{}, active=r.sent&&['sent','acknowledged'].includes(r.state);
  if(!active&&!Object.keys(steps).length)return '';
  const editable=!data.preview&&!blocked;
@@ -678,7 +679,7 @@ async function openRow(ref){
  (['sent','acknowledged'].includes(r.state)?'<p>'+(r.state==='acknowledged'?'Acknowledged · Waiting for the broker. ':'')+(d.held?'Reminder held. '+(data.recover?.includes(ref)?'Restore eligibility under Automation → Reply processing.':'Check the review and delivery settings.'):'No review hold on reminders. Daily limits and sending settings apply.')+'</p>':'')+
  (r.review.length?'<div class="guidance"><b>'+esc(title)+'</b><p>'+esc(tip)+'</p><small>'+esc(r.review.join(' · ').replaceAll('_',' '))+'</small></div>':'')+
  '<div class="flex actions">'+(d.incoming.length?btn(unread?'Mark read':'Mark unread',unread?'read':'unread',ref):'')+
- (blocked?'':(r.review.length?btn('Close review','resolve',ref):r.resolved?btn('Reopen review','reopen',ref):'')+(r.state==='form'?btn('Record form submission','form',ref):''))+btn('Broker details','broker',r.key)+'</div>'+
+ (blocked?'':(r.review.length?btn('Close review','resolve',ref):r.resolved?btn('Reopen review','reopen',ref):''))+btn('Broker details','broker',r.key)+'</div>'+
  panelSet('Request',[['conversation','Conversation',
 
  currentDecision(d,r)+'<p>Newest first · London time</p>'+timeline(d,r)+aiPanel(d,ref)+(queued?'<h3>Outbox</h3>'+queued:'')],
@@ -814,7 +815,7 @@ document.addEventListener('click',e=>{
  if(c==='bucket'){inboxTab=v;filter='All';page=0;query='';return mailbox()}
  if(c==='nav'){if(v==='Outbox')panels.Outbox='queue';if(v==='Automation'&&a.closest('#banner,.stats'))panels.Automation='schedule';return go(v)}
  if(c==='follow')return go('Requests',v);
- if(c==='steps'){const form=id('detail').querySelector('[data-c=form]');if(form){form.focus();return}switchPane('Request','outcome');id('stepPanel').scrollIntoView({block:'nearest'});return}
+ if(c==='steps'){switchPane('Request','outcome');id('stepPanel').scrollIntoView({block:'nearest'});return}
  if(c==='metric')return go('Requests',v);
  if(c==='page'){page+=Number(v);return section==='Inbox'||section==='Review'?mailRows():list()}
  if(c==='open')return openRow(v);
