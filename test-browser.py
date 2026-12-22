@@ -48,6 +48,31 @@ window.addEventListener('load', async () => {
   document.querySelector('dialog').close();
   await click('nav button[data-v="Settings"]');
   if(document.querySelectorAll("#aiSettings select[name=mode] option").length!==3)throw Error("Missing modes");
+  const form=id('aiSettings').elements;
+  form.provider.value='openai';
+  form.provider.dispatchEvent(new Event('change',{bubbles:true}));
+  if(id('compatibleFields').hidden||form.mode.value!=='manual'||form.apiKey.type!=='password')throw Error('Provider selection');
+  form.endpoint.value='https://example.org/api';
+  form.apiKey.value='fictional';
+  const liveApi=api;
+  api=async(path,d)=>{
+    if(d.provider!=='openai'||d.apiKey!=='fictional')throw Error('Lost provider settings');
+    if(d.op==='aiModels')return {models:['test/gpt']};
+    if(d.op==='aiTest'&&d.model==='test/gpt')return {message:'Connection verified'};
+    throw Error('Unexpected operation')
+  };
+  await click('[data-c=aiModels]');
+  id('modelPick').value='test/gpt';
+  id('modelPick').dispatchEvent(new Event('change',{bubbles:true}));
+  await click('[data-c=aiTest]');
+  if(id('modelStatus').textContent!=='Connection verified')throw Error('Model test failed');
+  api=liveApi;
+  form.endpoint.value='https://other.example/api';
+  form.endpoint.dispatchEvent(new Event('input',{bubbles:true}));
+  if(form.apiKey.value||!id('modelPick').hidden)throw Error('Endpoint isolation failed');
+  form.provider.value='ollama';
+  form.provider.dispatchEvent(new Event('change',{bubbles:true}));
+  if(!id('compatibleFields').hidden)throw Error('Ollama switch');
   if (document.querySelector('form[data-op="notifications"] select').value !== 'off') throw Error('Notifications must default off');
   const prefs = document.querySelector('form[data-op="notifications"]');
   const url = prefs.elements.namedItem('url');

@@ -335,13 +335,13 @@ with tempfile.TemporaryDirectory() as temp, patch.dict(os.environ,FDB_HOME=temp,
     with patch.object(updates.httpx,'get') as get:
         updates.daily()
         get.assert_not_called()
-        get.return_value.json.return_value=dict(tag_name='v0.16.0')
+        get.return_value.json.return_value=dict(tag_name='v0.17.0')
         api.action(dict(op='watchRelease',ref='on'))
         updates.daily()
         updates.daily()
         get.assert_called_once()
         assert get.call_args.args==(updates.SOURCE,) and updates.status()['available']
-        get.return_value.json.return_value=dict(tag_name='v0.15.0')
+        get.return_value.json.return_value=dict(tag_name='v0.16.0')
         op('checkRelease')
         assert not updates.status()['available']
         get.side_effect=updates.httpx.ConnectError('offline')
@@ -945,3 +945,93 @@ with tempfile.TemporaryDirectory() as temp, patch.dict(os.environ,FDB_HOME=temp)
     assert s['gmail_attempts'][mailbase.day()]==1 and not cr.view(s) and not records.unsent(s)
     assert r['desk_out'][-1]['body']=='Can you clarify?' and r['state']==original['requests'][ref]['state']
     print('PASS AI permissions, authenticated clarification, delay, veto, stale edits, recipient, cap and one mock handoff')
+
+# OpenAI-compatible provider tests. Local transport only and fictional responses.
+with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ,FDB_HOME=tmp,VIEW_KEY='z'*40), patch('smtplib.SMTP_SSL') as smtp:
+    import compat
+    api.PRIVATE=b.ROOT=b.CONTROL=Path(tmp)
+    (b.CONTROL/'cutover').touch()
+    s=storage.load()
+    person.set_profile(s,'Example Person',mailbase.ACCOUNT,'','','United Kingdom','uk','test@example.org',True)
+    s['brokers']['demo']=dict(name='Example Inc',email='privacy@example.org')
+    r=tracker.prepare(s,1)[0]
+    ref=r['ref']
+    tracker.mark_sent(s,[ref])
+    r.update(state='answered',desk_in=[dict(sender='privacy@example.org',subject='Test',
+        date='2026-12-10',kind='refused',body='Hello Example Person, we cannot process this.')])
+    records.queue(s,s['profile'],s['brokers']['demo'],ref,'answer-refused','Re: '+r['subject'],'Please clarify.')
+    storage.save(s)
+    calls=[]
+    token='fictional-test-key'
+    class Gateway(BaseHTTPRequestHandler):
+        def log_message(self,*args): pass
+        def do_GET(self):
+            calls.append((self.path,self.headers.get('Authorization'),None))
+            if self.path.startswith('/redirect'):
+                self.send_response(302)
+                self.send_header('Location','/api/models')
+                self.end_headers()
+            else:
+                self.send_response(200)
+                self.end_headers()
+                self.wfile.write(b'{"data":[{"id":"siwc/gpt-test"},{"id":"workspace-model"}]}')
+        def do_POST(self):
+            payload=json.loads(self.rfile.read(int(self.headers['Content-Length'])))
+            calls.append((self.path,self.headers.get('Authorization'),payload))
+            if self.headers.get('Authorization')!='Bearer '+token:
+                self.send_error(401)
+                return
+            answer=dict(category='refusal',confidence='medium',summary='Declined',next_step='Check reason',reply='')
+            if 'Rewrite only' in payload['messages'][0]['content']:
+                answer=dict(body='Please check your records.')
+            text=json.dumps(answer) if payload['model']!='invalid' else 'invalid'
+            self.send_response(200)
+            self.end_headers()
+            self.wfile.write(json.dumps(dict(choices=[dict(message=dict(content=text),finish_reason='stop')])).encode())
+    with HTTPServer(('127.0.0.1',0),Gateway) as srv:
+        threading.Thread(target=srv.serve_forever,daemon=True).start()
+        url='http://127.0.0.1:'+str(srv.server_port)
+        options=dict(provider='openai',endpoint=url+'/api',model='siwc/gpt-test',apiKey=token)
+        for raw in ('http://user:pass@localhost/api','http://169.254.169.254/v1','http://8.8.8.8/v1',
+                    url+'/api?secret=x',url+'/api/../v1',url+'/v1/chat/completions'):
+            rejected_ai('aiModels',**dict(options,endpoint=raw))
+        rejected_ai('aiModels',**dict(options,endpoint=url+'/redirect'))
+        assert len(calls)==1
+        assert op('aiModels',**options)['models']==['siwc/gpt-test','workspace-model']
+        assert calls[-1]==('/api/models','Bearer '+token,None)
+        op('aiTest',**dict(options,endpoint=url+'/v1/'))
+        assert not local_ai.config() and calls[-1][0]=='/v1/chat/completions'
+        assert 'Example Person' not in str(calls) and ref not in str(calls)
+        assert set(calls[-1][2])=={'model','messages','stream'}
+        op('aiSave',**options)
+        dest=local_ai.config()
+        assert dest['hasKey'] and token not in json.dumps(op('dashboard'))
+        assert (b.CONTROL/'ai-provider.json').stat().st_mode & 0o777==0o600
+        reuse=dict(options,apiKey='',connection=dest['connection'])
+        op('aiModels',**reuse)
+        assert calls[-1][1]=='Bearer '+token
+        op('aiModels',**dict(reuse,endpoint=url+'/api/v1'))
+        assert calls[-1]==('/api/v1/models',None,None)
+        rejected_ai('aiSave',**dict(reuse,clearKey=True))
+        rejected_ai('aiSave',**dict(reuse,model='invalid'))
+        assert local_ai.config()==dest
+        assert op('aiAnalyse',destination=dest,revision=revision(),excerpt=op('detail')['excerpt'])['category']=='refusal'
+        assert calls[-1][0]=='/api/chat/completions' and 'Example Person' not in str(calls[-1][2])
+        label='answer-refused'
+        v=op('editRead',label=label)
+        assert op('editRewrite',label=label,revision=v['revision'],destination=dest,excerpt='Rewrite please')['body']=='Please check your records.'
+        assert storage.load()==s
+        op('aiSave',**dict(reuse,mode='assisted'))
+        rejected_ai('aiAnalyse',destination=dest,revision=revision(),excerpt='Stale')
+        m=dict(r['desk_in'][0],body='Example Person, please review.')
+        local_ai.mark(m)
+        r['desk_in'].append(m)
+        storage.save(s)
+        assert local_ai.tick() and not local_ai.tick()
+        assert local_ai.results()[ref]['provider']=='openai' and token not in str(local_ai.results())
+        assert storage.load()==s
+        op('aiOff')
+        assert not local_ai.config() and not (b.CONTROL/'ai-provider.json').exists()
+        smtp.assert_not_called()
+        srv.shutdown()
+    print('PASS OpenAI-compatible routes, key isolation, chat test, analysis, rewrites, background processing and no mail')

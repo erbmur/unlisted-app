@@ -135,7 +135,7 @@ def ensure(ok,why):
 
 def action(d):
     op=d.get('op')
-    if op in ("aiModels","aiSave","aiOff"): return local_ai.configure(d)
+    if op in ("aiModels","aiTest","aiSave","aiOff"): return local_ai.configure(d)
     if op=="editRewrite": return editor.rewrite(d,lock)
     if op=="aiAnalyse": return local_ai.analyse(d,lock)
     if op in ('pause','stop'):

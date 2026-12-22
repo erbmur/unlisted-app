@@ -11,7 +11,7 @@ Track personal data removal requests from one private dashboard. Preview the let
   <img alt="Dashboard showing eight fictional removal requests, two reviews and the remaining daily allowance" src="docs/light.png">
 </picture>
 
-Try it offline by downloading [Unlisted-Demo.html](https://github.com/erbmur/unlisted-app/releases/download/v0.15.0/Unlisted-Demo.html) and opening it in a browser. The demo uses fictional records and disables changes.
+Try it offline by downloading [Unlisted-Demo.html](https://github.com/erbmur/unlisted-app/releases/download/v0.16.0/Unlisted-Demo.html) and opening it in a browser. The demo uses fictional records and disables changes.
 
 ## What it does
 
@@ -23,13 +23,23 @@ Try it offline by downloading [Unlisted-Demo.html](https://github.com/erbmur/unl
 
 **Before sending** consider whether the recipient is likely to hold your data. A directory entry does not establish that a broker has a record about you. Sending a letter discloses the information you include and the sending address. Check suggested classifications against Gmail. An advertising opt-out alone does not establish erasure.
 
-## Local AI assistance
+## AI providers
 
-Local AI is optional and disabled by default. The web container needs direct access to a trusted Ollama server on a private network. Use an installed local model that supports structured output. The server can see and retain the text you submit. Use a trusted network or HTTPS, and consider disabling Ollama cloud features on that server. Unlisted rejects public addresses, redirects and models marked as remote. It cannot verify what a server or reverse proxy does internally.
+AI is optional and off by default. **Settings → AI provider** selects one active backend for analysis and Outbox rewriting. Existing Ollama settings continue working. Saving replaces the previous connection. There is no automatic fallback.
 
-1. In **Settings → Local AI**, enter the base URL (for example `http://spark:11434`). Use the address reachable from the container. Localhost refers to the web container.
-2. Select **Find models**, choose a model and select **Verify and enable**. Discovery and verification send no campaign content.
-3. Open a request and expand **Review with local AI**. If the original body is missing, find the reference in Gmail, paste only the reply and choose **Preview redacted text**. This sends the paste to your own Unlisted server for redaction, without recording a reply or contacting Ollama. Edit the latest excerpt to remove anything sensitive. Redaction of profile details, quoted text, email addresses, links and numbers is best effort. Input is limited to 4,000 characters.
+| Provider | Example base URL | Requirements |
+| --- | --- | --- |
+| Ollama · local | `http://spark:11434` | Installed local model on a trusted private server. Remote models and public addresses are rejected. |
+| OpenAI compatible · Open WebUI | `https://webui.example.org/api` | Open WebUI API key and a chat model visible to that user. A compatible deployment may also expose `/api/v1`. |
+| OpenAI compatible · other gateway | `https://gateway.example.org/v1` | Chat Completions and a model that can return JSON. Use the base path exposed by your gateway. |
+
+For Open WebUI, use **Settings → Profile → API keys** if enabled by the administrator. If endpoint restrictions are enabled, allow the exact routes used, for example `/api/models` and `/api/chat/completions`. Select the exposed model ID, including any prefix. With a Sign in with ChatGPT adapter behind Open WebUI, keep that account connection in Open WebUI. Use only the gateway API key here.
+
+Choose a trusted model without tools or untrusted filters. Even a local gateway can forward text to a remote provider. Prompts may be stored or billed. Use HTTPS for the dashboard and provider. HTTP is allowed for private networks and exposes keys and excerpts in transit. The active OpenAI-compatible connection includes a plaintext key in `control/ai-provider.json` (owner access only). Protect the control volume and host backups. Disable AI to remove the saved connection. Revoke keys at the issuing service when no longer needed.
+
+1. Enter a base URL reachable from the web container and, for background analysis, the mail worker. Enter the API key without the Bearer prefix. Blank reuses a saved key only for the same base URL.
+2. **Find models** calls GET `/models` relative to the base. If discovery is restricted, enter the exact model ID manually. **Test connection** and **Verify and enable** each make one non-streaming POST to `/chat/completions` with fictional text on compatible providers. Neither sends campaign data. Only the latter saves the connection. Start in Manual mode and review an excerpt before enabling background processing.
+3. Open a request and expand **Review with AI**. If the original body is missing, find the reference in Gmail, paste only the reply and choose **Preview redacted text**. This sends the paste to your own Unlisted server for redaction, without recording a reply or contacting the provider. Edit the latest excerpt to remove anything sensitive. Redaction of profile details, quoted text, email addresses, links and numbers is best effort. Input is limited to 4,000 characters.
 4. Select **Analyse excerpt**. The request contains the reviewed text, a system prompt, optional style instructions and model settings. The result is advisory. Check the original sender, request and message before relying on it.
 5. Edit any suggested reply and choose **Save local draft** to keep a private draft with the request. This replaces any earlier local draft. It is included in campaign backups. Copy the text into Gmail manually if appropriate. Check existing scheduled replies separately to avoid duplicates.
 
@@ -60,15 +70,15 @@ Check for personal details before generating and review the result before using 
 
 ### Intelligent inbox
 
-Existing connections start in **Manual**. Choose an inbox mode in **Settings → Local AI**. Save with **Verify and enable**.
+Existing connections start in **Manual**. Choose an inbox mode in **Settings → AI provider**. Save with **Verify and enable**.
 
 - **Manual** sends only excerpts you review and submit. Open any older request to analyse its latest reply again. Paste the body again if it was never stored.
-- **Assisted** lets the mail worker send the newest ambiguous matched reply per request to your Ollama server after sync, without preview. The worker needs network access to Ollama. Choose **Accept label** or **Dismiss** in the conversation.
+- **Assisted** lets the mail worker send the newest ambiguous matched reply per request to the configured provider after sync, without preview. The worker needs network access to that provider. Choose **Accept label** or **Dismiss** in the conversation.
 - **Automatic** also applies acknowledgement and progress labels when the model reports high confidence and proposes no reply. All other labels require review. Confidence is a model estimate and can be wrong.
 
 Background modes apply to new mail only. Saving AI settings cancels pending work. Stop automation to suspend background analysis. Pausing sending alone leaves it running. A call already sent cannot be recalled. Refresh Inbox to filter suggested, applied or failed analyses. Retry failures manually. Optional analysis notifications send a count via the configured notification service.
 
-The newest interpretation per request, including suggested text and results from pasted excerpts, is stored in control/analysis.json. It can include private details. Protect this folder and full backups. New replies hide older interpretations. Disabling AI removes the connection and keeps saved results. Reanalysis replaces a result. The model cannot access SMTP, submit forms, confirm deletion, release holds, close reviews, change deadlines or call tools. Accepting a label alone leaves the tracker unchanged. The separate Autonomous policy below can record a verified receipt. Private notes and AI results stay out of MCP. The offline demo uses a fixed example.
+The newest interpretation per request, including suggested text and results from pasted excerpts, is stored in control/analysis.json. It can include private details. Protect this folder and full backups. New replies hide older interpretations. Disabling AI removes the connection and keeps saved results. Reanalysis replaces a result. Unlisted does not give the model permission to access SMTP, submit forms, confirm deletion, release holds, close reviews, change deadlines or call tools. Accepting a label alone leaves the tracker unchanged. The separate Autonomous policy below can record a verified receipt. Private notes and AI results stay out of MCP. The offline demo uses a fixed example.
 
 
 ## Analytics and updates
@@ -95,11 +105,11 @@ Non-2xx responses fail, including redirects. Failed alerts retry after 15 minute
 
 ## Reply processing
 
-Select a campaign mode in **Automation → Reply processing**. This setting is separate from Ollama and outbound sending.
+Select a campaign mode in **Automation → Reply processing**. This setting is separate from the model provider and outbound sending.
 
 - **Manual** leaves incoming replies for review. Delivery failures continue to be tracked.
 - **Assisted** (default) recognises authenticated routine receipts, processing notices and out-of-office messages. A broker may replace your subject with its own ticket number. Without a matching thread or reference, a routine acknowledgement also needs a recognised ticket and receipt phrase, the registered sender domain and only one open request for that domain. Truncated messages remain for review.
-- **Autonomous** additionally settles clear verified Python outcomes. With **Local AI → Automatic**, a high-confidence acknowledgement or progress label on a new ambiguous first reply can record receipt only after independent authentication and request matching. Pasted, edited and historical labels are excluded. The model cannot settle a request, compose automatic mail or change deadlines.
+- **Autonomous** additionally settles clear verified Python outcomes. With **AI provider → Automatic**, a high-confidence acknowledgement or progress label on a new ambiguous first reply can record receipt only after independent authentication and request matching. Pasted, edited and historical labels are excluded. The model cannot settle a request, compose automatic mail or change deadlines.
 
 **Acknowledged · Waiting** means the request is open. **Reminder held** signals a review hold even after clearing the review. For previously verified v0.10 receipts, check **Previously acknowledged** before restoring eligible reminders. Only explicitly selected recovery restores these older holds in bulk. Check the original email first. Existing daily caps and sending settings apply. **Automation activity** lists recent decisions. Clearing a review never records a deletion.
 
@@ -110,7 +120,7 @@ Open **Review** and select a request. **Sender and outcome** compares the latest
 - **Trust this reply and reprocess** applies the displayed Python outcome once. **Trust domain and reprocess** also remembers the exact sender domain for this broker. Use **Forget domain** in the request to remove approval. Neither choice changes the destination of outgoing mail.
 - **Record outcome manually** is available for sent, open requests, including older cases without saved text. Record deletion only when explicitly reported by the broker. **No records held** is a separate closed outcome. Both set aside outstanding mail for this request. Waiting preserves deadlines and holds. Explicitly verifying a single acknowledgement can remove a matching receipt hold. Ignoring hides the current review without settling the request.
 - For new plain-text alternate-domain replies, automatic handling requires a unique matching request reference in the subject, an exact sent Message-ID in In-Reply-To, the broker's website or rights-page domain (ignoring www) or a domain you approved, plus Gmail DMARC and corresponding DKIM or SPF pass evidence for the sender domain. This uses the first Authentication-Results header from Gmail and relies on Gmail's inbound checks. Only clear, complete receipt, no-record and deletion outcomes on eligible waiting requests can pass. Other replies stay available for review. The original tracker continues handling ordinary registered contacts.
-- Sender checks run independently of Ollama. Background AI is reserved for ambiguous new messages. A local review decision never sends mail or calls the model.
+- Sender checks run independently of the model provider. Background AI is reserved for ambiguous new messages. A local review decision never sends mail or calls the model.
 
 ## Steps completed outside Unlisted
 
@@ -132,7 +142,7 @@ Use an x86-64 Linux host with rootful Docker, Compose v2, Bash, curl and OpenSSL
 
 ```bash
 mkdir unlisted-service && cd unlisted-service
-release=https://github.com/erbmur/unlisted-app/releases/download/v0.15.0
+release=https://github.com/erbmur/unlisted-app/releases/download/v0.16.0
 curl -fsSLO "$release/compose.registry.yaml"
 curl -fsSLO "$release/install.sh"
 less install.sh
@@ -156,7 +166,7 @@ Back up your deployment first, pause sending and let current jobs finish. Keep t
 
 If switching from a v0.3.0 source build, download the new compose.registry.yaml asset into your existing deployment folder. Use `docker compose -f compose.registry.yaml --profile mail` in place of `docker compose --profile mail` below. Keep using that file for future operations. Check your port binding and any local customisations first.
 
-Set UNLISTED_VERSION in the deployment .env to the desired compatible tag, for example 0.15.0. Run as your Docker administrator.
+Set UNLISTED_VERSION in the deployment .env to the desired compatible tag, for example 0.16.0. Run as your Docker administrator.
 
 ```bash
 docker compose --profile mail pull

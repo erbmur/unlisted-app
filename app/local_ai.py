@@ -1,4 +1,4 @@
-"""Local text advice only. No sending, tools, campaign writes or cloud fallback."""
+"""Configured model only. No provider fallback or direct mail delivery."""
 import fcntl, secrets, time
 from contextlib import contextmanager
 import html
@@ -10,6 +10,7 @@ import threading
 from urllib.parse import urlsplit
 
 import httpx
+import compat
 import mode as b
 import threads
 
@@ -51,11 +52,48 @@ def guard():
         yield
 
 
+def private_config():
+    for name in ('ai-provider.json','ollama.json'):
+        try:
+            return json.loads((b.CONTROL/name).read_text())
+        except FileNotFoundError:
+            continue
+    return {}
+
+
+def public(saved):
+    return {k:v for k,v in saved.items() if k in ('endpoint','model','provider','mode','instructions',
+        'notify','generation','hasKey','connection')}
+
+
 def config():
-    try:
-        return json.loads((b.CONTROL/'ollama.json').read_text())
-    except FileNotFoundError:
-        return {}
+    return public(private_config())
+
+
+def key_for(d,raw):
+    value=compat.credential(d.get('apiKey','').strip())
+    if not value and not d.get('clearKey'):
+        saved=private_config()
+        if saved.get('provider')=='openai' and saved.get('endpoint')==raw:
+            if saved.get('connection')!=d.get('connection'):
+                raise ValueError('Connection changed. Reload Settings before reusing a saved key.')
+            return saved.get('apiKey','')
+    return value
+
+
+def completion(c,messages,schema,tokens):
+    if c.get('provider')=='openai':
+        target=compat.endpoint(c['endpoint'],NETWORKS)
+        saved=private_config()
+        if c!=public(saved):
+            raise ValueError('AI settings changed. Refresh and try again.')
+        return compat.chat(target,saved.get('apiKey',''),c['model'],messages,schema)
+    target=connect(c['endpoint'])
+    verify(target,c['model'])
+    if c!=config():
+        raise ValueError('AI settings changed.')
+    return call(target,'chat',dict(model=c['model'],stream=False,think=False,format=schema,
+                options=dict(temperature=0.1,num_predict=tokens),messages=messages))
 
 
 def address(raw):
@@ -121,22 +159,44 @@ def verify(target,model):
 
 
 def configure(d):
-    path=b.CONTROL/'ollama.json'
+    old=b.CONTROL/'ollama.json'
+    path=b.CONTROL/'ai-provider.json'
     if d['op']=='aiOff':
         with guard():
+            old.unlink(missing_ok=True)
             path.unlink(missing_ok=True)
-        return dict(message='Local AI disabled.')
+        return dict(message='AI disabled. Saved connection removed.')
+    provider=d.get('provider','ollama')
     raw=d['endpoint'].strip().rstrip('/')
-    target=connect(raw)
-    if d['op']=='aiModels':
-        return dict(models=models(target))
-    model=d['model'].strip()
-    verify(target,model)
+    options=dict(endpoint=raw)
+    if provider=='openai':
+        target=compat.endpoint(raw,NETWORKS)
+        key=key_for(d,raw)
+        if d['op']=='aiModels':
+            return dict(models=compat.models(target,key))
+        model=compat.model_id(d['model'].strip())
+        # One fictional request checks real chat support, even if model discovery is restricted.
+        probe=compat.chat(target,key,model,[dict(role='system',content=SYSTEM),
+            dict(role='user',content='Thank you. We have received your request and will respond soon.')],SCHEMA)
+        parse(probe)
+        if d['op']=='aiTest':
+            return dict(message='Chat test passed. Fictional text only. Settings unchanged.')
+        options.update(provider=provider,connection=secrets.token_hex(16),hasKey=bool(key),apiKey=key)
+    elif provider=='ollama':
+        target=connect(raw)
+        if d['op']=='aiModels':
+            return dict(models=models(target))
+        model=d['model'].strip()
+        verify(target,model)
+        if d['op']=='aiTest':
+            return dict(message='Installed Ollama model verified. Settings unchanged.')
+    else:
+        raise ValueError('Unknown provider.')
     mode=d.get('mode','manual')
     instructions=d.get('instructions','').strip()
     if mode not in ('manual','assisted','automatic') or len(instructions)>600:
         raise ValueError('Check the analysis mode and instructions.')
-    options=dict(endpoint=raw,model=model)
+    options.update(model=model)
     if mode!='manual':
         options.update(mode=mode,generation=secrets.token_hex(16))
     if instructions:
@@ -144,8 +204,13 @@ def configure(d):
     if d.get('notify')=='on':
         options.update(notify=True)
     with guard():
-        b.write(path,options)
-    return dict(message='Local AI ready. Open a conversation to review a reply.')
+        if provider=='openai':
+            b.write(path,options)
+            old.unlink(missing_ok=True)
+        else:
+            b.write(old,options)
+            path.unlink(missing_ok=True)
+    return dict(message='AI ready. Open a conversation to review a reply.')
 
 
 def preview(s,r):
@@ -201,13 +266,11 @@ def analyse(d,lock):
 
 
 def infer(c,text):
-    target=connect(c['endpoint'])
-    verify(target,c['model'])
-    if c!=config():
-        raise ValueError('AI settings changed.')
-    result=call(target,'chat',dict(model=c['model'],stream=False,think=False,format=SCHEMA,
-                options=dict(temperature=0.1,num_predict=900),
-                messages=[dict(role='system',content=SYSTEM+"\nStyle preferences only: "+c.get("instructions","")),dict(role='user',content=text)]))
+    messages=[dict(role='system',content=SYSTEM+"\nStyle preferences only: "+c.get("instructions","")),dict(role='user',content=text)]
+    return parse(completion(c,messages,SCHEMA,900))
+
+
+def parse(result):
     try:
         response=json.loads(result['message']['content'])
         if (not isinstance(response,dict) or set(response)!=set(FIELDS) or any(
@@ -216,7 +279,7 @@ def infer(c,text):
             response['category'] not in KINDS or response['confidence'] not in LEVELS):
             raise ValueError()
     except (TypeError,KeyError,ValueError):
-        raise ValueError('Model returned an incomplete suggestion. Try another local model.') from None
+        raise ValueError('Model returned an incomplete suggestion. Try another chat model.') from None
     if response['category'] in ('suspicious','redirect'):
         response['reply']=''
     return response
@@ -244,7 +307,7 @@ def save_result(ref,r,c,answer,origin,previous):
     auto=(origin=='inbox' and c.get('mode')=='automatic' and
           answer.get('category') in ('acknowledgement','processing') and
           answer.get('confidence')=='high' and not answer.get('reply','').strip())
-    item=dict(answer,id=secrets.token_hex(16),source=source(r),model=c['model'],
+    item=dict(answer,id=secrets.token_hex(16),source=source(r),model=c['model'],provider=c.get('provider','ollama'),
               date=b.now().isoformat(timespec='seconds'),origin=origin,generation=c.get('generation'),
               status='failed' if not answer else 'automatic' if auto else 'suggested')
     items[ref]=item

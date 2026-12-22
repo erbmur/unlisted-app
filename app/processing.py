@@ -137,7 +137,7 @@ def consume():
             if regular(s,r,entry,outcomes.inspect(s,r),model=True)=='received':
                 r['manual_flags']=[x for x in r.get('manual_flags',[]) if x!=entry['kind']]
                 r['desk_decision']=item['source']
-                record(s,r,entry,'received','Authenticated reply + local AI')
+                record(s,r,entry,'received','Authenticated reply + AI')
                 changed=True
         if changed and b.master() and not (b.CONTROL/'run').exists():
             b.storage.save(s)
