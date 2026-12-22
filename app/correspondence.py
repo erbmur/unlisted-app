@@ -65,7 +65,7 @@ def recipient(s,r):
             or re.search('no[._-]?reply|mailer-daemon|postmaster',addr,re.I)
             or not outcomes.inspect(s,r)['reference']):
         return
-    if any(out.get('label')==LABEL and (other['broker']==r['broker'] or out.get('to')==addr)
+    if any(out.get('label')==LABEL and (other['broker']==r['broker'] or str(out.get('to','')).lower()==addr.lower())
            for other in s['requests'].values() for out in other.get('desk_out',[])):
         return
     return addr
@@ -73,7 +73,7 @@ def recipient(s,r):
 
 def proposal(s,r,items):
     policy=settings(s)
-    if policy['mode']=='draft':
+    if policy['mode']=='draft' or not r.get('desk_in'):
         return
     item=local_ai.current(items,r['ref'],r)
     if (not item or item.get('status') in ('failed','dismissed') or item.get('category')=='suspicious'
@@ -103,6 +103,7 @@ def automatic(s,r,item,p):
             and cfg.get('mode')=='automatic' and cfg.get('generation')==item.get('generation')==m.get('ai_generation')
             and m.get('reply_epoch')==settings(s).get('generation') and m.get('reply_epoch')
             and m.get('processing')=='autonomous' and len(r['desk_in'])==1 and not m.get('html')
+            and not r.get('desk_steps') and not r.get('reminded')
             and m.get('kind')=='unclear' and info['classification']=='unclear' and info['subject']
             and not r.get('desk_suggestion') and not r.get('desk_resolved') and not r.get('answers')
             and set(r.get('manual_flags',[]))<= {'unclear'} and not r.get('reply_veto')
@@ -114,7 +115,7 @@ def automatic(s,r,item,p):
 
 def queue(s,p,auto):
     r=s['requests'][p['ref']]
-    if any(q['label']==LABEL and s['brokers'][s['requests'][q['ref']]['broker']].get('email')==p['to'] for q in s.get('mail',[])):
+    if any(q['label']==LABEL and s['brokers'][s['requests'][q['ref']]['broker']].get('email','').lower()==p['to'].lower() for q in s.get('mail',[])):
         raise ValueError('A reply is already queued for this recipient.')
     s.setdefault('mail',[]).append({k:p[k] for k in ('ref','label','subject','body')})
     r['reply_grant']=dict(token=p['token'],auto=auto,after=int(time.time())+settings(s)['delay']*60)

@@ -769,6 +769,14 @@ with tempfile.TemporaryDirectory() as temp, patch.dict(os.environ,FDB_HOME=temp)
     original=copy.deepcopy(s)
     for field,value in [('reply','Withdraw my request.'),('confidence','low'),('category','identity_check'),('origin','paste')]:
         assert not cr.stage(s,{ref:dict(a,**{field:value})})
+    jobs.processing.consume()
+    staged=storage.load()
+    assert len(staged['mail'])==1 and staged['requests'][ref]['reply_grant']['auto']
+    staged['requests'][ref]['reply_grant']['after']=1
+    assert b.eligible(staged)[0]['body']==cr.SAFE
+    with patch.object(jobs.inbound,'inbox',side_effect=inject):
+        jobs.run(staged,'dummy',540,False)
+    assert not records.unsent(staged) and not cr.view(staged)
     assert cr.stage(s,{ref:a}), (r,outcomes.inspect(s,r))
     assert not cr.stage(s,{ref:a}) and not b.eligible(s)
     assert cr.view(s)[0]['queued']
