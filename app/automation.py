@@ -35,6 +35,7 @@ def plan(s):
             if room>0:tracker.prepare(future,room)
             for m in b.eligible(future,True)[:b.limit()]:
                 tomorrow.append(dict(m,key=future['requests'][m['ref']]['broker'],reason='Projected'))
-    return dict(pending=pending,tomorrow=tomorrow,batch=batch,token=b.digest(batch),day=day(),
+    import correspondence
+    return dict(approvals=correspondence.view(s),pending=pending,tomorrow=tomorrow,batch=batch,token=b.digest(batch),day=day(),
         dispatched=s.get('option_b_dispatch')==day(),uncertain=(s.get('gmail_uncertain') or {}).get('ref'),
         failed=[r['ref'] for r in s['requests'].values() if r['state']=='bounced' or any(m.get('bounced') for m in r.get('desk_out',[])) or 'bounced' in r.get('manual_flags',[])])

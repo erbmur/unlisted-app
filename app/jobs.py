@@ -2,7 +2,7 @@ import traceback, sys, time, json, os
 from pathlib import Path
 import httpx
 import mode as b
-import housekeeping, threading
+import housekeeping, threading, correspondence
 house_wake=threading.Event()
 import local_ai, outcomes, processing
 from fuck_data_brokers import inbound,tracker,storage
@@ -47,6 +47,7 @@ def run(s,key,minute,live,manual=None):
         result=original(*args,**kwargs)
         if result and result.get('ref') in s['requests']:
             r=s['requests'][result['ref']]
+            correspondence.cancel(s,r['ref'],'new incoming message')
             if result['ref'] in closed:
                 r['late_reply']=True
                 r.pop('desk_resolved',None)
@@ -59,6 +60,9 @@ def run(s,key,minute,live,manual=None):
                            date=b.now().date().isoformat(),recorded_at=b.now().isoformat(timespec='seconds'),
                            kind=result.get('kind','unknown'),read_local=False)
                 r['desk_in']=(r.get('desk_in',[])+[entry])[-10:]
+                entry['reply_epoch']=correspondence.settings(s).get('generation')
+                entry['robot']=bool(msg.get('Auto-Submitted','no').lower()!='no' or msg.get('List-Id')
+                                    or msg.get('Precedence') or msg.get('Reply-To') or msg.get('List-Unsubscribe'))
                 entry['processing']=processing.level(s)
                 entry['html']=bool(part and part.get_content_subtype()=='html')
                 entry['truncated'] |= len(str(msg.get('from','')))>300 or len(str(msg.get('subject','')))>300
@@ -90,6 +94,7 @@ def run(s,key,minute,live,manual=None):
             b.note(s,r['ref']+' • '+kind)
         if r and kind not in ('received','done','no_record'):
             r['manual_flags']=sorted(set(r.get('manual_flags',[])+[kind]))
+    correspondence.clean(s)
     storage.save(s)
     result=dict(processed=len(events),created=0,accepted=0,reminders=0)
     if s.get('gmail_uncertain'):

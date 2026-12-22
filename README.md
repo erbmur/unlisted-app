@@ -11,7 +11,7 @@ Track personal data removal requests from one private dashboard. Preview the let
   <img alt="Dashboard showing eight fictional removal requests, two reviews and the remaining daily allowance" src="docs/light.png">
 </picture>
 
-Try it offline by downloading [Unlisted-Demo.html](https://github.com/erbmur/unlisted-app/releases/download/v0.12.0/Unlisted-Demo.html) and opening it in a browser. The demo uses fictional records and disables changes.
+Try it offline by downloading [Unlisted-Demo.html](https://github.com/erbmur/unlisted-app/releases/download/v0.13.0/Unlisted-Demo.html) and opening it in a browser. The demo uses fictional records and disables changes.
 
 ## What it does
 
@@ -31,7 +31,15 @@ Local AI is optional and disabled by default. The web container needs direct acc
 2. Select **Find models**, choose a model and select **Verify and enable**. Discovery and verification send no campaign content.
 3. Open a request and expand **Review with local AI**. If the original body is missing, find the reference in Gmail, paste only the reply and choose **Preview redacted text**. This sends the paste to your own Unlisted server for redaction, without recording a reply or contacting Ollama. Edit the latest excerpt to remove anything sensitive. Redaction of profile details, quoted text, email addresses, links and numbers is best effort. Input is limited to 4,000 characters.
 4. Select **Analyse excerpt**. The request contains the reviewed text, a system prompt, optional style instructions and model settings. The result is advisory. Check the original sender, request and message before relying on it.
-5. Edit any suggested reply and choose **Approve and save locally** to keep a private draft with the request. This replaces any earlier local draft. It is included in campaign backups. Copy the text into Gmail manually if appropriate. Check existing scheduled replies separately to avoid duplicates.
+5. Edit any suggested reply and choose **Save local draft** to keep a private draft with the request. This replaces any earlier local draft. It is included in campaign backups. Copy the text into Gmail manually if appropriate. Check existing scheduled replies separately to avoid duplicates.
+
+### Outgoing reply permissions
+
+**Automation → AI replies** defaults to Draft only. Saving permissions cancels all queued AI replies. The existing sending switch and daily limit still apply. Restoring a snapshot resets permissions to Draft only.
+
+- **Approval required** shows eligible suggestions in **Outbox → AI reply approvals**. Review the exact recipient, subject and text. Open the conversation to edit and save a local draft. Approve one or select up to 20. Review model text for personal data or commitments before approving. Cancel in Outbox before dispatch.
+- **Automatic** adds a single pre-authorised clarification about erasure when a broker only mentions advertising opt-out. It requires Automatic inbox analysis, Autonomous campaign processing, an authenticated new first reply and a high-confidence inbox suggestion matching the displayed sentence exactly. All other eligible text needs review. The model cannot choose a recipient or trigger dispatch.
+- Replies use the registered address from the sent request and its subject with Re: added. The request reference, sender, thread and aligned authentication must match. Missing evidence, alternate addresses, conflicting queued mail and uncertain delivery block sending. A new matched reply or changed approval invalidates the draft. Earlier drafts with no analysis ID must be saved again. One AI reply per broker and recipient per campaign. There is no additional daily run. The minimum delay (60 minutes by default) determines the earliest eligible dispatch. See Activity and the request conversation for submitted messages.
 
 ### Intelligent inbox
 
@@ -43,7 +51,7 @@ Existing connections start in **Manual**. Choose an inbox mode in **Settings →
 
 Background modes apply to new mail only. Saving AI settings cancels pending work. Stop automation to suspend background analysis. Pausing sending alone leaves it running. A call already sent cannot be recalled. Refresh Inbox to filter suggested, applied or failed analyses. Retry failures manually. Optional analysis notifications send a count via the configured notification service.
 
-The newest interpretation per request, including suggested text and results from pasted excerpts, is stored in control/analysis.json. It can include private details. Protect this folder and full backups. New replies hide older interpretations. Disabling AI removes the connection and keeps saved results. Reanalysis replaces a result. AI cannot send mail, submit forms, confirm deletion, release holds, close reviews, change deadlines or call tools. Accepting a label alone leaves the tracker unchanged. The separate Autonomous policy below can record a verified receipt. Private notes and AI results stay out of MCP. The offline demo uses a fixed example.
+The newest interpretation per request, including suggested text and results from pasted excerpts, is stored in control/analysis.json. It can include private details. Protect this folder and full backups. New replies hide older interpretations. Disabling AI removes the connection and keeps saved results. Reanalysis replaces a result. The model cannot access SMTP, submit forms, confirm deletion, release holds, close reviews, change deadlines or call tools. Accepting a label alone leaves the tracker unchanged. The separate Autonomous policy below can record a verified receipt. Private notes and AI results stay out of MCP. The offline demo uses a fixed example.
 
 
 ## Analytics and updates
@@ -107,7 +115,7 @@ Use an x86-64 Linux host with rootful Docker, Compose v2, Bash, curl and OpenSSL
 
 ```bash
 mkdir unlisted-service && cd unlisted-service
-release=https://github.com/erbmur/unlisted-app/releases/download/v0.12.0
+release=https://github.com/erbmur/unlisted-app/releases/download/v0.13.0
 curl -fsSLO "$release/compose.registry.yaml"
 curl -fsSLO "$release/install.sh"
 less install.sh
@@ -123,7 +131,7 @@ Keep the password private. Open [the dashboard](http://127.0.0.1:8790) on the ho
 4. Select **Refresh directory** in Settings. Check **Directory** for recipients to exclude and **Automation → Dry run** for a preview.
 5. From the deployment folder run `sudo bash install.sh activate`. This starts inbox monitoring. Check for a successful sync in **Automation**.
 
-Use **Outbox → Prepare without sending** to stage letters. Inspect each one. **Enable sending** arms scheduled delivery of eligible standard letters, reminders and individually approved responses. **Run now** uses the daily dispatch after confirmation. A fresh sync precedes delivery. Pause sending whenever you need to review the queue.
+Use **Outbox → Prepare without sending** to stage letters. Inspect each one. **Enable sending** arms scheduled delivery of eligible standard letters, reminders and eligible responses under your reply policy. **Run now** uses the daily dispatch after confirmation. A fresh sync precedes delivery. Pause sending whenever you need to review the queue.
 
 ## Upgrade or roll back
 
@@ -131,7 +139,7 @@ Back up your deployment first, pause sending and let current jobs finish. Keep t
 
 If switching from a v0.3.0 source build, download the new compose.registry.yaml asset into your existing deployment folder. Use `docker compose -f compose.registry.yaml --profile mail` in place of `docker compose --profile mail` below. Keep using that file for future operations. Check your port binding and any local customisations first.
 
-Set UNLISTED_VERSION in the deployment .env to the desired compatible tag, for example 0.12.0. Run as your Docker administrator.
+Set UNLISTED_VERSION in the deployment .env to the desired compatible tag, for example 0.13.0. Run as your Docker administrator.
 
 ```bash
 docker compose --profile mail pull

@@ -27,6 +27,8 @@ Leave reply empty for suspicious messages or if no reply is needed.
 Use at most two short sentences per field. Do not repeat the next step in the summary.
 Use acknowledgement only for receipt without action required. Use processing for a progress update.
 Use deletion_claim only for an explicit claim of erasure. If unsure use unclear and low confidence.
+For an advertising opt-out alone, if a clarification is useful, use this exact reply:
+Please confirm whether you hold personal data matching my original request and, if so, whether you have erased it.
 Do not guess deadlines. Do not include links or identifying information."""
 KINDS = ['acknowledgement','processing','form','identity_check','advertising_opt_out',
          'deletion_claim','no_record','refusal','suspicious','unclear']

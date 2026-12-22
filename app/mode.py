@@ -77,6 +77,11 @@ def eligible(s,forecast=False):
         r=s['requests'][m['ref']]
         key=r['broker']
         b=s['brokers'][key]
+        if m['label']=='ai-reply':
+            import correspondence, local_ai
+            if correspondence.valid(s,m,local_ai.results()):
+                result.append(m)
+            continue
         if (reasons(s,r) and not permit(s,m)) or key in s.get('skip',[]) or key.startswith('app-') or b.get('same_as'):
             continue
         addr=m['to']
@@ -99,7 +104,7 @@ def eligible(s,forecast=False):
         else:
             continue
         result.append(m)
-    result.sort(key=lambda m:m['label']!='reminder')
+    result.sort(key=lambda m:{'reminder':0,'ai-reply':1}.get(m['label'],2))
     return result if forecast else result[:remaining(s)]
 
 def config():

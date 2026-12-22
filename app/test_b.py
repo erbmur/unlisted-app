@@ -335,13 +335,13 @@ with tempfile.TemporaryDirectory() as temp, patch.dict(os.environ,FDB_HOME=temp,
     with patch.object(updates.httpx,'get') as get:
         updates.daily()
         get.assert_not_called()
-        get.return_value.json.return_value=dict(tag_name='v0.13.0')
+        get.return_value.json.return_value=dict(tag_name='v0.14.0')
         api.action(dict(op='watchRelease',ref='on'))
         updates.daily()
         updates.daily()
         get.assert_called_once()
         assert get.call_args.args==(updates.SOURCE,) and updates.status()['available']
-        get.return_value.json.return_value=dict(tag_name='v0.12.0')
+        get.return_value.json.return_value=dict(tag_name='v0.13.0')
         op('checkRelease')
         assert not updates.status()['available']
         get.side_effect=updates.httpx.ConnectError('offline')
@@ -737,3 +737,70 @@ with tempfile.TemporaryDirectory() as temp, patch.dict(os.environ,FDB_HOME=temp)
         assert not clean()
         box.move.assert_called_once_with([51],'Bin')
     print('PASS housekeeping off, grace, holds, exact copies, failed disk, archive once, retention and Bin')
+
+import correspondence as cr
+with tempfile.TemporaryDirectory() as temp, patch.dict(os.environ,FDB_HOME=temp), patch('smtplib.SMTP_SSL') as smtp:
+    b.ROOT=b.CONTROL=api.PRIVATE=Path(temp)
+    (b.CONTROL/'cutover').touch()
+    (b.CONTROL/'enabled').touch()
+    s=storage.load()
+    person.set_profile(s,'Test Example',mailbase.ACCOUNT,'','','United Kingdom','uk','test@example.org',True)
+    s['brokers']['demo']=dict(name='Example Inc',email='privacy@example.org')
+    r=tracker.prepare(s,1)[0]
+    ref=r['ref']
+    tracker.mark_sent(s,[ref])
+    r['sent_ids']=['<outgoing@example.org>']
+    r['desk_out']=[dict(to='privacy@example.org',label='request',bounced=False,date=mailbase.day())]
+    s['desk_processing']='autonomous'
+    cfg=dict(mode='automatic',generation='sample',model='example')
+    b.write(b.CONTROL/'ollama.json',cfg)
+    auth='mx.google.com; dkim=pass header.i=@example.org; dmarc=pass header.from=example.org'
+    cr.configure(s,dict(mode='automatic',consent=cr.SAFE,delay=1))
+    body='We offer an advertising opt-out.'
+    raw=('From: privacy@example.org\r\nSubject: Re: '+r['subject']+'\r\nIn-Reply-To: <outgoing@example.org>\r\nAuthentication-Results: '+auth+'\r\n\r\n'+body).encode()
+    def inject(state,**kw):
+        return [jobs.inbound.read_message(state,state['profile'],{ref:state['requests'][ref]},set(),set(),ref,'subject',raw)]
+    with patch.object(jobs.inbound,'inbox',side_effect=inject):
+        jobs.run(s,'dummy',540,False)
+    s=storage.load()
+    r=s['requests'][ref]
+    assert cr.recipient(s,r),r
+    a=local_ai.save_result(ref,r,cfg,dict(category='advertising_opt_out',confidence='high',reply=cr.SAFE,summary='Ads',next_step='Clarify'),'inbox',None)
+    original=copy.deepcopy(s)
+    for field,value in [('reply','Withdraw my request.'),('confidence','low'),('category','identity_check'),('origin','paste')]:
+        assert not cr.stage(s,{ref:dict(a,**{field:value})})
+    assert cr.stage(s,{ref:a}), (r,outcomes.inspect(s,r))
+    assert not cr.stage(s,{ref:a}) and not b.eligible(s)
+    assert cr.view(s)[0]['queued']
+    cr.action(s,dict(op='replyCancel',tokens=[cr.view(s)[0]['token']]))
+    assert not cr.stage(s,{ref:a}) and not records.unsent(s)
+    cr.configure(s,dict(mode='draft'))
+    assert not cr.view(s)
+    cr.configure(s,dict(mode='approval',delay=1))
+    token=cr.view(s)[0]['token']
+    r['desk_suggestion']=dict(text='Can you clarify?',analysis=a['id'],source=a['source'])
+    try: cr.action(s,dict(op='replyApprove',tokens=[token]))
+    except ValueError: pass
+    else: raise AssertionError('accepted stale approval')
+    cr.action(s,dict(op='replyApprove',tokens=[cr.view(s)[0]['token']]))
+    assert not b.eligible(s)
+    r['reply_grant']['after']=1
+    assert b.eligible(s)[0]['body']=='Can you clarify?'
+    for field in ('new','target','cap','tamper','closed','auth'):
+        alt=copy.deepcopy(s)
+        row=alt['requests'][ref]
+        if field=='new': row['desk_in'].append(dict(row['desk_in'][0]))
+        if field=='target': alt['brokers']['demo']['email']='other@example.org'
+        if field=='cap': alt['gmail_attempts']={mailbase.day():b.limit()}
+        if field=='tamper': alt['mail'][0]['body']='Changed'
+        if field=='closed': row['state']='done'
+        if field=='auth': row['desk_in'][0]['evidence']['aligned']=False
+        assert not b.eligible(alt),field
+    smtp.assert_not_called()
+    mail=smtp.return_value.__enter__.return_value
+    mail.send_message.return_value={}
+    assert len(mailbase.deliver(s,b.eligible(s),'dummy',lambda:True))==1
+    mail.send_message.assert_called_once()
+    assert s['gmail_attempts'][mailbase.day()]==1 and not cr.view(s) and not records.unsent(s)
+    assert r['desk_out'][-1]['body']=='Can you clarify?' and r['state']==original['requests'][ref]['state']
+    print('PASS AI permissions, authenticated clarification, delay, veto, stale edits, recipient, cap and one mock handoff')

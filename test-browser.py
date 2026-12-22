@@ -55,6 +55,7 @@ window.addEventListener('load', async () => {
   if (url.type !== 'url' || !url.checkValidity() || prefs.elements.namedItem('secret').type !== 'password') throw Error('Notification fields');
   await click('nav button[data-v="Automation"]');
   if (document.querySelectorAll('form[data-op=processing] option').length!==3) throw Error('Missing processing modes');
+  if(document.querySelector('form[data-op=replySettings] select').value!=='draft')throw Error('Reply permissions must default off');
   await click('nav button[data-v="Analytics"]');
   if (document.querySelectorAll('.stat').length!==4 || !document.querySelector('.measure').textContent.includes('3 days')) throw Error('Analytics');
   await click('button[data-c="period"][data-v="7"]');

@@ -36,7 +36,7 @@ dialog{margin:auto;border:1px solid var(--rule);background:var(--light);color:va
 </g></symbol></svg>
 <div id="login" hidden><form id="access" class="card"><div class="brand"><svg><use href="#shield"/></svg>Unlisted</div><h1>Sign in</h1><p>Take back your digital footprint.</p><label>Username<input name="user" autocomplete="username" value="admin" required></label><label>Password<input type="password" name="password" autocomplete="current-password" required></label><button class="primary">Sign in →</button></form></div>
 <div id="shell" hidden>
-<aside><div class="brand"><svg><use href="#shield"/></svg>Unlisted</div><nav id="nav"></nav><div id="asidefoot"><small>Unlisted  /  v0.12.0</small><button id="logout">Sign out</button></div></aside>
+<aside><div class="brand"><svg><use href="#shield"/></svg>Unlisted</div><nav id="nav"></nav><div id="asidefoot"><small>Unlisted  /  v0.13.0</small><button id="logout">Sign out</button></div></aside>
 <main><header><div><small id="mode"></small><h1 id="title"></h1></div><div class="flex"><button id="theme" title="Change colour theme"></button><button id="refresh">↻ Refresh</button></div></header>
 <div id="banner"></div><div id="content"></div>
 <footer id="foot"></footer></main></div>
@@ -162,14 +162,14 @@ function interpretation(a,ref){
  <p>Verify the original and sender. A label alone does not confirm deletion. Check the request status above.</p>
  ${sample?'':'<div class="flex">'+actions+'</div>'}
  ${a.reply.trim()?`<label>Suggested reply<textarea id="aiDraft" maxlength="3000" rows="5">${esc(a.reply)}</textarea></label>
- <p>Check the Outbox for duplicates. Approval saves a private draft and includes it in backups.</p>
- ${sample||!data.ai?.model?'':btn('Approve and save locally','aiKeep',ref)}`:'<p>No reply suggested.</p>'}
+ <p>Check the Outbox for duplicates. Saving keeps your edit in local backups. Outbox has separate sending approvals.</p>
+ ${sample||!data.ai?.model?'':btn('Save local draft','aiKeep',ref)}`:'<p>No reply suggested.</p>'}
  </details></div>`
 }
 function aiPanel(d,ref){
  const saved=d.suggestion,c=data.ai;
- let panel=saved?`<div class="guidance"><b>Approved local draft · ${esc(stamp(saved.date))}</b>
- <p>${d.stale?'New mail arrived. Review this older draft before using it.':'For manual use in Gmail. Nothing has been queued.'}</p>
+ let panel=saved?`<div class="guidance"><b>Saved local draft · ${esc(stamp(saved.date))}</b>
+ <p>${d.stale?'New mail arrived. Review this older draft before using it.':'Check Outbox for eligibility and approval status.'}</p>
  <textarea id="approvedText" readonly rows="6" aria-label="Saved reply">${esc(saved.text)}</textarea>
  <div class="flex actions">${btn('Select text','aiSelect')}${btn('Discard draft','aiDiscard',ref)}</div></div>`:'';
  panel+=`<div id="savedAnalysis" data-last="${esc(d.analysis?.id)}">${interpretation(d.analysis,ref)}</div>`;
@@ -439,6 +439,14 @@ async function openRow(ref){
 }
 const prompts={reject:'Set this reply aside without sending it?',run:'Send these emails through Gmail now?',prepare:'Create real drafts for review? Sending stays paused.',form:'Record a form you already submitted? This updates the tracking deadline. No form is submitted here.',resolve:'Close this review? This does not confirm deletion or release a sending hold.',approve:'Queue this exact reply for the next enabled dispatch?',rotate:'Replace the key? Existing MCP and report clients will stop working.',enable:'Permit real Gmail submissions at the scheduled time?',restore:'Replace local records with this snapshot? Your current records will be backed up.',refresh:'Refresh from public registries? This can change contact addresses.',profile:'Save these details and regenerate pending letters?',exclude:'Change this broker’s inclusion in future automatic sends?'};
 async function change(op,vals={}){
+ if(op==='replySettings'){
+   let question='Save permissions and cancel all queued AI replies?';
+   if(vals.mode==='automatic'){
+     vals.consent=data.replyPolicy.wording;
+     question+=' New eligible brokers may receive this exact clarification without further approval once sending is on.\n\n'+vals.consent;
+   }
+   if(!confirm(question))return
+ }
  if(op==='housekeeping'&&vals.enabled&&!confirm('Allow automatic archiving after the grace period?'+(vals.trash?' Older archived messages will also move to Gmail Bin and can be permanently deleted by Gmail.':'')))return;
  if(op==='processing'&&vals.recover&&!confirm('Restore reminder eligibility for the listed acknowledgements? This does not enable sending.'))return;
  if(op==='aiSave'&&vals.mode!=='manual'&&!confirm('Allow the worker to send redacted excerpts of new matched replies to '+vals.endpoint+' without preview? Personal details may remain.'))return;
@@ -467,6 +475,12 @@ document.addEventListener('click',e=>{
   return
  }
  guard(async()=>{
+ if(c==='replyApprove'||c==='replyCancel'){
+   const tokens=v?[v]:Array.from(document.querySelectorAll('input[name=grant]:checked'),n=>n.value);
+   if(!tokens.length||tokens.length>20)throw Error('Select between 1 and 20 drafts.');
+   if(!confirm(c==='replyCancel'?'Cancel this queued reply?':'Approve '+tokens.length+' exact replies to the displayed recipients for dispatch after the delay?'))return;
+   return change(c,{tokens})
+ }
  if(c==='recordStep'||c==='undoStep'){
   const ref=id('stepPanel').dataset.ref;
   const ticket=c==='recordStep'?id('stepTicket').value.trim():'';
@@ -516,7 +530,7 @@ document.addEventListener('click',e=>{
  if(c==='aiSelect'){id('approvedText').select();return}
  if(c==='aiKeep'||c==='aiDiscard'){
   if(!confirm(c==='aiKeep'?'Save this exact text locally, replacing any previous draft? Nothing will be queued or sent.':'Remove this local draft?'))return;
-  await api('/api/action',{op:c,ref:v,revision:openedRevision,destination:data.ai,text:id('aiDraft')?.value});
+  await api('/api/action',{op:c,ref:v,revision:openedRevision,destination:data.ai,analysis:a.closest('[data-analysis]')?.dataset.analysis,text:id('aiDraft')?.value});
   return openRow(v)
  }
  if(c==='period'){windowDays=Number(v);return render()}
@@ -559,13 +573,43 @@ function processingPanel(){
  return `<form class="card" data-op="processing"><h2>Reply processing</h2>
  <label>Campaign decisions<select name="level">${['manual','assisted','autonomous'].map((v,i)=>`<option value="${v}" ${v===mode?'selected':''}>${['Manual · review incoming replies','Assisted · handle routine receipts','Autonomous · also settle verified outcomes'][i]}</option>`).join('')}</select></label>
  <p>Assisted keeps the original deadline for authenticated receipts, progress reports and out-of-office replies. Autonomous also closes clear, verified deletion and no-record reports. Bounces remain delivery events.</p>
- <p>Local AI is optional. Automatic AI labels can acknowledge a verified, ambiguous reply in Autonomous mode. AI cannot close a request or send mail.</p>
+ <p>Local AI is optional. Automatic AI labels can acknowledge a verified, ambiguous reply in Autonomous mode. Outgoing AI replies have separate permissions below.</p>
  ${refs.length?`<h3>Previously acknowledged</h3><p>These requests still have an old receipt hold. Restore scheduled reminders only for requests you verified. Overdue reminders may be sent at the next enabled dispatch.</p>
  ${refs.map(ref=>btn(data.items.find(x=>x.ref===ref)?.broker||ref,'open',ref)).join(' ')}
  <label><input type="checkbox" name="recover" value="${esc(data.recoverKey)}"> Restore reminder eligibility for these ${refs.length} requests</label>`:''}
  <button ${data.preview?'disabled':''}>Save reply processing</button></form>
  <div class="card"><h2>Automation activity</h2>${(data.actions||[]).slice(0,30).map(item=>`<div class="event"><time>${esc(stamp(item.date))}</time>${esc(item.action)} ${btn(data.items.find(x=>x.ref===item.ref)?.broker||item.ref,'open',item.ref,'link')}</div>`).join('')||'<p>No reply decisions recorded yet.</p>'}</div>`
 }
+function permissionsPanel(){
+ const p=data.replyPolicy||{mode:'draft',delay:60};
+ return `<form class="card" data-op="replySettings">
+ <div class="spread"><h2>AI replies</h2>${btn('View approvals','nav','Outbox')}</div>
+ <p>Saving permissions cancels all queued AI replies. Existing sending limits and dispatch times apply.</p>
+ <div class="pair"><label>Reply permissions<select name="mode">
+ ${[['draft','Draft only'],['approval','Approval required'],['automatic','Automatic · opt-out clarification only']].map(([k,n])=>'<option value="'+k+'" '+(p.mode===k?'selected':'')+'>'+n+'</option>').join('')}</select></label>
+ ${field('delay','Minimum delay in minutes',p.delay,'number','min="1" max="10080" required')}</div>
+ <p>Approval required lets you approve exact drafts in Outbox. Automatic also allows this one sentence for new, authenticated advertising opt-out replies when Automatic inbox analysis and Autonomous processing are both on.</p>
+ <blockquote>${esc(p.wording||'Preview only')}</blockquote>
+ <p>One reply per broker and address in this campaign. Check Outbox to cancel before dispatch. New matched mail invalidates approval.</p>
+ <button ${data.preview?'disabled':''}>Save reply permissions</button></form>`
+}
+function approvalPanel(rows=[]){
+ const on=data.replyPolicy?.mode&&data.replyPolicy.mode!=='draft';
+ const list=rows.map(x=>{
+   const when=x.after?new Date(x.after*1000).toLocaleString('en-GB',{timeZone:'Europe/London'}):'';
+   const state=x.queued?(x.stale?'Held · approval changed':(x.auto?'Automatic':'Approved')+' · eligible from '+when+' London'):'Check before approving';
+   return `<div class="event"><div class="spread"><b>${esc(x.broker)} · ${esc(x.ref)}</b><span class="pill">${esc(state)}</span></div>
+   <p>To <strong>${esc(x.to)}</strong></p><p>${esc(x.subject)}</p><pre>${esc(x.body)}</pre>
+   <div class="flex actions">${btn('Open conversation','open',x.ref)}
+   ${x.queued?btn('Cancel reply','replyCancel',x.token,'danger'):
+   '<label class="flex"><input type="checkbox" name="grant" style="width:auto" value="'+esc(x.token)+'"> Select for approval</label>'+btn('Approve reply','replyApprove',x.token,'primary')}</div></div>`
+ }).join('');
+ return `<div class="card"><div class="spread"><h2>AI reply approvals</h2>${btn('Reply permissions','nav','Automation')}</div>
+ <p>${on?'Check each recipient, subject and body. Edit in the conversation and save locally first. Only authenticated replies to the original address qualify.':'Draft only. Enable approvals in Automation to review eligible replies here.'}</p>
+ ${list||'<small>No eligible replies.</small>'}
+ ${rows.some(x=>!x.queued)?btn('Approve selected','replyApprove','','primary'):''}</div>`
+}
+
 function housePanel(){
  const h=data.housekeeping||{done:true,no_record:true,hours:24,days:90,candidates:[]};
  const option=(k,label)=>'<label class="flex"><input type="checkbox" style="width:auto" name="'+k+'" '+(h[k]?'checked':'')+'> '+label+'</label>';
@@ -597,7 +641,7 @@ function automation(){
  '<div class="flex">'+btn('Dry run','dry')+(data.preview?'':btn('Sync inbox','sync')+(s.automatic_mode?btn('Run now','reviewRun','','primary'):''))+'</div></div>'+
  '<form class="card" data-op="schedule"><h2>Daily schedule</h2><p id="countdown"></p>'+field('limit','Daily attempt limit',c.limit,'number','min="1" max="20" required')+field('time','Prepare at · London time',time(c.start),'time','max="23:00" required')+
  '<p>Dispatch '+time(c.start+15)+' · Fallback '+time(c.start+30)+'<br>One dispatch per London day, including Run now.</p><button>Save schedule</button></form></div>'+
- processingPanel()+housePanel()+
+ processingPanel()+permissionsPanel()+housePanel()+
  '<div class="card"><div class="spread"><h2>Execution history</h2>'+btn('Reload','reload')+'</div>'+ (data.jobs.map(j=>'<details><summary>'+esc(stamp(j.started)+' · '+j.source+' · '+j.stage+' · '+(j.error||j.paused||((j.processed||0)+' processed, '+(j.accepted||0)+' sent')))+'</summary><pre>'+esc(JSON.stringify(j,null,2))+'</pre></details>').join('')||'<p>No jobs recorded yet.</p>')+'</div>'
 }
 function countdown(){
@@ -621,7 +665,7 @@ async function loadPlan(){
  const p=sample?sample.plan:await api('/api/action',{op:'plan'});
  if(section!=='Outbox'||!data)return;
  const s=data.stats;
- id('content').innerHTML='<div class="card"><div class="spread"><h2>Current queue</h2><b>'+s.remaining_today+' / '+s.daily_cap+' attempts left</b></div><p>'+(p.dispatched?'Today’s dispatch has already run. ':'')+'Open a request to approve or reject a reply. Exclusions persist until restored in Directory.</p>'+
+ id('content').innerHTML=approvalPanel(p.approvals)+'<div class="card"><div class="spread"><h2>Current queue</h2><b>'+s.remaining_today+' / '+s.daily_cap+' attempts left</b></div><p>'+(p.dispatched?'Today’s dispatch has already run. ':'')+'Open a request to approve or reject a reply. Exclusions persist until restored in Directory.</p>'+
  (p.uncertain?'<p class="pill warm">Delivery uncertain · sending blocked</p>'+btn(p.uncertain,'open',p.uncertain):'')+
  (p.pending.map(m=>letter(m,m.broker+' · '+m.label+' · '+m.reason,btn('Review request','open',m.ref)+' '+btn(data.brokers.find(x=>x.key===m.key)?.excluded?'Include broker':'Exclude broker','exclude',m.key))).join('')||'<p>No emails queued.</p>')+
  '<div class="flex actions">'+(!data.preview&&!s.automatic_mode&&!p.dispatched&&s.remaining_today?btn('Prepare without sending','prepare'):'')+(s.automatic_mode?btn('Run now','reviewRun'):'')+btn('Reload','reload')+'</div></div>'+
