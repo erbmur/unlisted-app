@@ -360,8 +360,10 @@ function currentDecision(d,r){
  const latest=d.incoming.at(-1);
  const why=latest?.decision;
  const step=r.externalStep;
+ const detected=d.senderCheck?.classification;
  if(!latest&&!d.holds?.length&&!step&&!d.analysis)return '';
  return `<section class="decision">
+ ${['done','no_record'].includes(detected)&&!['done','no_record'].includes(r.state)?'<b>Python detected · '+esc(outcomeNames[detected])+'</b><p>Still open. Check the sender and outcome under Actions.</p>':''}
  ${step?`<div class="spread"><b>${step==='verified'?'Check verification':'Check form'} · ${r.stepRecorded?'Recorded':'Needs checking'}</b>${btn('View actions →','steps','','link')}</div>
  <p>Verify the sender and destination independently. Unlisted never follows confirmation links or submits forms.</p>`:''}
  ${why?'<b>At arrival · '+esc(why.mode)+'</b><p>'+esc(why.reason)+'</p>':latest?'<p>No saved decision for this message. Check the original and history.</p>':''}
@@ -846,13 +848,19 @@ function advice(r){
 }
 let inboxTab='Active';
 const inTab=(r,t)=>r.thread.count&&(t==='All'||(t==='Action required'?r.review.length:t==='Completed'?(!r.review.length&&['done','no_record'].includes(r.state)):(r.review.length||!['done','no_record'].includes(r.state))));
+function showReprocess(rows){
+ show(`<h2>Reprocess existing conversations</h2>
+ <p>Only authenticated final replies after a refusal qualify. Requests with queued mail or other holds stay in review. Open a conversation to read it, then preview again to select it.</p>
+ ${rows.map(x=>`<div class="event spread"><label><input type="checkbox" name="settle" value="${esc(x.token)}"> ${esc(x.broker)} · ${esc(outcomeNames[x.kind])}</label>${btn(x.ref,'open',x.ref,'link')}</div>`).join('')||'<p>No eligible follow-ups. Check Sender and outcome under Actions for individual replies.</p>'}
+ ${rows.length?'<p>Selected requests will close. Existing mailbox housekeeping rules will apply. No mail will be sent.</p>'+btn('Apply selected outcomes','reprocessApply','','primary'):''}`)
+}
 function mailbox(){
  const inbox=section==='Inbox';
  const choices=inbox?['All','Unread','Needs review','AI suggestions','AI labelled','AI failed']:['All','Check verification','Check form','Verify sender','Delivery failed','Delivery uncertain','Review draft','Identity check','Check address','Review','Review cleared'];
  const label=inbox?'Matched conversations':'Manual reviews';
  const help=inbox?'Up to ten incoming messages per request. Read status is local to Unlisted. Dates show when messages were saved.':'Open a request to check the evidence and add a private note. Clearing a review does not close a request.';
  id('content').innerHTML='<div class="card table mail"><div class="spread"><div><h2>'+label+'</h2><p>'+help+'</p></div>'+
- (inbox&&!data.preview?btn('Sync inbox','sync','','primary'):'')+'</div>'+
+ (!data.preview?'<div class="flex">'+btn('Reprocess existing conversations','reprocessPreview')+(inbox?btn('Sync inbox','sync','','primary'):'')+'</div>':'')+'</div>'+
  (inbox?'<div class="flex buckets">'+['Active','Action required','Completed','All'].map(t=>btn(t+' · '+data.items.filter(r=>inTab(r,t)).length,'bucket',t,t===inboxTab?'primary':'')).join('')+'</div>':'')+'<div class="spread"><input type="search" id="search" aria-label="Search conversations" placeholder="Broker, reference, sender or subject" value="'+esc(query)+'"><select id="filter" aria-label="Filter conversations">'+choices.map(x=>'<option '+(x===filter?'selected':'')+'>'+esc(x)+'</option>').join('')+'</select></div><div id="list"></div></div>';
  id('search').oninput=e=>{query=e.target.value;page=0;mailRows()};
  id('filter').onchange=e=>{filter=e.target.value;page=0;mailRows()};
@@ -1010,6 +1018,13 @@ document.addEventListener('click',e=>{
    if(!tokens.length||tokens.length>20)throw Error('Select between 1 and 20 drafts.');
    if(!confirm(c==='replyCancel'?'Cancel this queued reply?':'Approve '+tokens.length+' exact replies to the displayed recipients for dispatch after the delay?'))return;
    return change(c,{tokens})
+ }
+ if(c==='reprocessPreview')return showReprocess((await api('/api/action',{op:c})).rows);
+ if(c==='reprocessApply'){
+  const tokens=Array.from(id('detail').querySelectorAll('[name=settle]:checked'),x=>x.value);
+  if(!tokens.length||tokens.length>100)throw Error('Select between 1 and 100 outcomes.');
+  if(!confirm('Close '+tokens.length+' selected requests? Existing mailbox housekeeping will apply. No mail will be sent.'))return;
+  return change(c,{tokens})
  }
  if(c==='recordStep'||c==='undoStep'){
   const ref=id('stepPanel').dataset.ref;

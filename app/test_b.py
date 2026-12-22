@@ -527,6 +527,52 @@ with tempfile.TemporaryDirectory() as temp, patch.dict(os.environ,FDB_HOME=temp,
     label='answer-refused'
     args=dict(ref=ref,label=label)
     assert response['requests'][ref]['state']=='answered', response['requests'][ref].get('manual_flags')
+    # A final answer after a refused request and a rejected draft.
+    saved_refusal=copy.deepcopy(response)
+    records.clear_mail(saved_refusal,lambda x:x['label']==label,sent=False)
+    old=saved_refusal['requests'][ref]
+    old['manual_flags']=sorted(set(old.get('manual_flags',[])+['reply_rejected']))
+    final_text=('Thank you for your follow-up ('+ref+'). We have searched our database using the details '
+                'in your original request and can confirm that we do not hold any personal information associated with them.')
+    def later(state=saved_refusal,text=final_text,**kw):
+        opts=dict(sender='example.org',auth=auth.replace('partner.example','example.org'))
+        return arrive(state=state,text=text,**{**opts,**kw})['requests'][ref]
+    assert later()['state']=='no_record'
+    assert op('detail')['incoming'][-1]['superseded'] and not op('detail')['review']
+    assert later(text='We have deleted all your personal data.')['state']=='done'
+    assert later(state=response)['state']=='answered' and storage.load()['mail']
+    for opts in [dict(auth=''),dict(text=final_text+' However we retain some files.'),
+                 dict(text=final_text+' Please verify your email address.'),dict(text=final_text+' req-ffffeeee'),
+                 dict(text='We are checking.\n> '+final_text)]:
+        assert later(**opts)['state']=='answered',opts
+        assert not op('reprocessPreview')['rows']
+    held=copy.deepcopy(saved_refusal)
+    held['requests'][ref]['manual_flags'].append('wants_id')
+    assert later(state=held)['state']=='answered' and not op('reprocessPreview')['rows']
+    saved_refusal['desk_processing']='assisted'
+    row=later()
+    assert row['state']=='answered' and op('detail')['senderCheck']['classification']=='no_record'
+    assert set(op('detail')['review'])=={'answered','refused','reply_rejected','unclear'}
+    legacy=storage.load()
+    entry=legacy['requests'][ref]['desk_in'][-1]
+    for k in ['decision','delivery_notice','step','multipart']: entry.pop(k,None)
+    storage.save(legacy)
+    preview=op('reprocessPreview')['rows']
+    assert len(preview)==1 and preview[0]['kind']=='no_record' and storage.load()==legacy
+    token=preview[0]['token']
+    for tokens in [[],[token,token],[token,'wrong']]:
+        try: op('reprocessApply',tokens=tokens)
+        except ValueError: pass
+        else: raise AssertionError('Invalid selection')
+    op('note',revision=revision(),text='Reviewed')
+    try: op('reprocessApply',tokens=[token])
+    except ValueError: pass
+    else: raise AssertionError('Stale review')
+    op('reprocessApply',tokens=[op('reprocessPreview')['rows'][0]['token']])
+    assert not op('reprocessPreview')['rows'] and op('detail')['state']=='no_record'
+    assert op('detail')['notes'][0]['text']=='Reviewed' and not storage.load()['mail']
+    storage.save(response)
+    print('PASS authenticated refusal follow-ups, review holds, saved preview and stale decisions')
     def read_editor(): return api.action(dict(op='editRead',**args))
     def rejected_editor(**kw):
         try: api.action(kw)

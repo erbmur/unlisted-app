@@ -27,6 +27,10 @@ Try it offline by downloading [Unlisted-Demo.html](https://github.com/erbmur/unl
 
 ## Follow-up and decision history in v0.19
 
+Autonomous mode can settle an authenticated final response immediately after a refusal, including when the previous reply draft was rejected. The sender domain, reference, request history and unquoted plain text must support the outcome. Other holds and pending mail block the change. A broker reporting no records is distinct from a deletion.
+
+In Inbox or Review, choose **Reprocess existing conversations** to preview eligible saved follow-ups. Nothing is selected by default. Check the original, select the outcomes to apply and confirm. This manual action works independently of processing mode. It uses saved evidence only, sends no mail and preserves history. Completed requests are subject to your existing housekeeping settings.
+
 Open **Overview → Follow-up** for external steps, overdue requests, those due today through seven days ahead, and waiting requests without a recorded response or hold. These lists overlap. The tracker cannot see replies sent only to another mailbox. Verification and form hints use the latest saved message and may be wrong. Check the destination independently. Record completed steps under Actions or use Record form submission for an open form. A new message can flag a step again.
 
 Expand an incoming message and **Why Unlisted took this action** to see its processing mode, sender check, thread match, reference and result at arrival. Earlier messages have no retrospective audit. Current flags and subsequent AI decisions are separate. Verify older messages in Gmail. AI rewrite instructions for refusals are editable before generation and still need separate approval.

@@ -125,7 +125,77 @@ def apply(s, r, kind, reason):
         r['desk_resolved']=b.digest([b.reasons(s,r),len(r.get('log',[])),len(r.get('desk_in',[]))])
 
 
+
+# A previous refusal and its rejected draft are historical, not sender evidence.
+REFUSAL_FLAGS = {'answered', 'refused', 'reply_rejected'}
+QUALIFIED = re.compile(
+    r'\b(?:except|excluding|unless|however|although|but|if|only|partial\w*|still|retain\w*|'
+    r'pending|cannot|unable|declin\w*|refus\w*|denied|will delete|verify|verification|'
+    r'click|action required|please (?:provide|submit|reply|confirm)|opt.out|suppression)\b|\?',re.I)
+
+
+def followup(s,r,saved=False):
+    """Return a final outcome only for the latest authenticated reply after refusal."""
+    messages=r.get('desk_in',[])
+    if (r['state'] not in ('answered','refused') or not r.get('sent_at') or r.get('via')=='form'
+            or s.get('gmail_uncertain') or r.get('late_reply') or r.get('desk_requeue')
+            or set(r.get('answers',[]))-{'refused'} or len(messages)<2
+            or any(m['ref']==r['ref'] for m in s.get('mail',[]))):
+        return ''
+    flags=set(b.reasons(s,r))
+    allowed=REFUSAL_FLAGS|({'unclear'} if saved else set())
+    if flags-allowed or 'refused' not in flags or (saved and (not b.review(s,r) or 'unclear' not in flags)):
+        return ''
+    previous,entry=messages[-2:]
+    if (previous.get('kind')!='refused' or entry.get('kind')!='unclear'
+            or not entry.get('raw_hash') or entry.get('candidate') not in FINAL
+            or entry.get('html') or entry.get('ignored') or entry.get('truncated')
+            or entry.get('delivery_notice') or entry.get('batch_hold') or processing.step_hint(entry)):
+        return ''
+    info=inspect(s,r)
+    ev=info['evidence']
+    domain=info['domain']
+    body=entry.get('body') or ''
+    refs=set(re.findall(r'req-[a-f0-9]{8}',(entry.get('subject','')+' '+body).lower()))
+    if (not domain or domain!=info['registered'] or domain in inbound.SHARED_MAIL
+            or not ev.get('aligned') or not ev.get('single') or refs!={r['ref']}
+            or not (ev.get('thread') or info['reference'])
+            or info['classification']!=entry['candidate']):
+        return ''
+    # Never promote a quoted claim, a qualified answer or a custom learned phrase alone.
+    fresh=re.split(r'(?im)^\s*(?:>|From:|On .{1,300} wrote:|-----Original Message)|_{5,}',body)[0]
+    plain=' '.join(fresh.split())
+    if (not plain or QUALIFIED.search(plain) or replies.classify(plain)!=info['classification']
+            or (not ev.get('thread') and r['ref'] not in plain.lower())):
+        return ''
+    return info['classification']
+
+
+def settle_followup(s,r,kind,saved=False):
+    reason='Reviewed saved follow-up' if saved else 'Automatic authenticated follow-up'
+    apply(s,r,kind,reason+' superseded the earlier refusal')
+    processing.log(s,r,reason+' · '+kind.replace('_',' '))
+
+
+def candidates(s):
+    rows=[]
+    for ref,r in s['requests'].items():
+        kind=followup(s,r,saved=True)
+        if kind:
+            rows.append(dict(ref=ref,broker=s['brokers'][r['broker']]['name'],kind=kind,
+                             token=b.digest([r,kind,s['brokers'][r['broker']]])))
+    return rows
+
+
+
 def process(s,r,entry,result):
+    if processing.level(s)=='autonomous':
+        final=followup(s,r)
+        if final:
+            settle_followup(s,r,final)
+            entry.update(kind=final,superseded=True)
+            result.update(kind=final,meaning=replies.MEANING[final])
+            return
     if (r['state'] not in WAITING or s.get('gmail_uncertain') or processing.level(s)=='manual'
             or result['kind'] not in ('stranger','unconfirmed','unclear')):
         return

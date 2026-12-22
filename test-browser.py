@@ -54,6 +54,26 @@ window.addEventListener('load', async () => {
   if (document.querySelector("#aiPanel button[data-c=aiKeep]")) throw Error("Demo can save");
   document.querySelector('dialog').close();
   await click('button[data-v="Review"]');
+  const realReviewApi=api,oldConfirm=window.confirm;
+  data.preview=false;
+  mailbox();
+  let applied=null;
+  api=async(path,d)=>{
+    if(d?.op==='reprocessPreview')return {rows:[{ref:'req-12345678',broker:'<Example>',kind:'no_record',token:'sample'}]};
+    if(d?.op==='reprocessApply'){applied=d.tokens;return {message:'Updated'}}
+    return realReviewApi(path,d)
+  };
+  await click('[data-c=reprocessPreview]');
+  const match=id('detail').querySelector('[name=settle]');
+  if(!match||match.checked||id('detail').querySelector('example'))throw Error('Unsafe preview');
+  match.checked=true;
+  window.confirm=()=>false;
+  await click('[data-c=reprocessApply]');
+  if(applied)throw Error('Cancelled review applied');
+  window.confirm=()=>true;
+  await click('[data-c=reprocessApply]');
+  if(applied?.length!==1||applied[0]!=='sample')throw Error('Review selection lost');
+  api=realReviewApi;window.confirm=oldConfirm;data.preview=true;render();
   const filter = document.querySelector('#filter');
   filter.value = 'Verify sender';
   filter.dispatchEvent(new Event('change'));

@@ -192,7 +192,9 @@ def explain(s,r,entry,original,prior):
     domain=addresses.plain_domain(addresses.sender(entry['sender']))
     registered=addresses.email_domain(s['brokers'][r['broker']].get('email'))
     refs=set(re.findall(r'req-[a-f0-9]{8}',(entry['subject']+' '+entry['body']).lower()))
-    if kind in ('done','no_record'):
+    if entry.get('superseded'):
+        why='Authenticated final reply matched this request and superseded the earlier refusal.'
+    elif kind in ('done','no_record'):
         why='Authenticated original thread with a changed subject' if entry.get('thread_final') else (
              'Authenticated alternate domain, reference and original thread matched' if entry.get('verified_alternate') else 'Authenticated registered domain and request reference matched')
     elif kind=='received':

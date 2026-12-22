@@ -172,6 +172,22 @@ def action(d):
                 storage.save(s)
                 return result
         if op=='dashboard': return dashboard(s)
+        if op in ('reprocessPreview','reprocessApply'):
+            ensure(not locked(),'Reprocessing is locked in preview.')
+            rows=outcomes.candidates(s)
+            if op=='reprocessPreview':
+                return dict(rows=rows)
+            ensure(not (b.CONTROL/'run').exists(),'Wait for the dispatch to finish.')
+            tokens=d.get('tokens')
+            ensure(isinstance(tokens,list) and 0<len(tokens)<=100 and all(isinstance(x,str) for x in tokens),
+                   'Select between 1 and 100 outcomes.')
+            selected=[x for x in rows if x['token'] in tokens]
+            ensure(len(selected)==len(tokens),'A conversation changed. Preview again.')
+            for row in selected:
+                outcomes.settle_followup(s,s['requests'][row['ref']],row['kind'],saved=True)
+            b.note(s,'Reprocessed saved follow-ups · '+str(len(selected)))
+            storage.save(s)
+            return dict(message='Updated '+str(len(selected))+' requests. No emails sent.')
         if op in ('replySettings','replyApprove','replyCancel'):
             ensure(not locked(),'Reply permissions are locked during setup.')
             with local_ai.guard():
