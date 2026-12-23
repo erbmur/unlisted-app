@@ -5,7 +5,7 @@ from urllib.parse import urlsplit
 
 import mode as b
 import processing
-import threads
+import threads, verdict
 from fuck_data_brokers import addresses, inbound, person, records, replies
 
 FINAL = ('done', 'no_record')
@@ -117,7 +117,11 @@ def inspect(s, r):
     strong = bool(safe_domain and match and (website or approved) and evidence.get('thread')
                   and evidence.get('aligned') and entry.get('kind')=='stranger'
                   and not entry.get('html') and not entry.get('ignored') and not entry.get('truncated'))
-    return dict(domain=domain, registered=own, website=website, approved=approved,
+    explicit=bool(classification=='unclear' and entry.get('candidate')=='unclear' and not entry.get('html')
+                  and verdict.plain_result(body) and not replies.left_out(person.for_broker(s['profile'],broker),body,r['body']))
+    if explicit:
+        classification='no_record'
+    return dict(explicit=explicit,domain=domain, registered=own, website=website, approved=approved,
                 domains=trusted, remember=safe_domain and not approved and domain!=own,
                 reference=match, subject=subject_match, evidence=evidence, classification=classification,
                 strong=strong, canReplay=bool(match and classification in CLEAR
@@ -250,8 +254,13 @@ def candidates(s):
         basis='refusal'
         if not kind and r.get('desk_in') and r['state'] in WAITING:
             entry=r['desk_in'][-1]
-            if entry.get('evidence',{}).get('dkim_fallback') and entry.get('kind')=='unclear':
-                info=inspect(s,r)
+            if entry.get('kind')!='unclear':
+                continue
+            info=inspect(s,r)
+            if info['explicit'] and verdict.eligible(s,r,entry,info,True):
+                kind='no_record'
+                basis='explicit'
+            elif entry.get('evidence',{}).get('dkim_fallback'):
                 if not corroboration(s,r,entry,info,saved=True):
                     kind=info['classification']
                     basis='corroborated'
@@ -277,6 +286,13 @@ def process(s,r,entry,result):
         return
     info=inspect(s,r)
     kind=info['classification']
+    entry['clean_intake']=not bool(b.reasons(s,r))
+    if info['explicit']:
+        if processing.level(s)=='autonomous' and verdict.eligible(s,r,entry,info,False):
+            verdict.settle(s,r)
+            entry.update(kind=kind,explicit=True,corroborated=not info['evidence'].get('aligned'))
+            result.update(kind=kind,meaning=replies.MEANING[kind])
+        return
     if info['evidence'].get('dkim_fallback'):
         entry['clear_before']=not bool(b.reasons(s,r))
         entry['corroboration_hold']=corroboration(s,r,entry,info)

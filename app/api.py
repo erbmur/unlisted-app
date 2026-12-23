@@ -110,13 +110,20 @@ def backup(s):
 def locked():
     return not (b.CONTROL/'cutover').is_file()
 
+def display_analysis(items,ref,r):
+    item=local_ai.current(items,ref,r)
+    if item and r.get('desk_final_ai',{}).get('id')==item['id'] and r.get('state') in outcomes.FINAL:
+        return dict(item,status='automatic',settled=True)
+    return item
+
+
 def dashboard(s):
     profile=s.get('profile') or {}
     rows=b.rows(s)
     analyses=local_ai.results()
     for row in rows:
         r=s['requests'][row['ref']]
-        item=local_ai.current(analyses,row['ref'],r)
+        item=display_analysis(analyses,row['ref'],r)
         if item:
             row['aiLabel']={k:item.get(k) for k in ('category','status','confidence')}
         latest=(r.get('desk_in') or [{}])[-1]
@@ -184,6 +191,9 @@ def action(d):
             selected=[x for x in rows if x['token'] in tokens]
             ensure(len(selected)==len(tokens),'A conversation changed. Preview again.')
             for row in selected:
+                if row['basis']=='explicit':
+                    outcomes.verdict.settle(s,s['requests'][row['ref']],saved=True)
+                    continue
                 settle=outcomes.settle_corroborated if row['basis']=='corroborated' else outcomes.settle_followup
                 settle(s,s['requests'][row['ref']],row['kind'],saved=True)
             b.note(s,'Reprocessed saved replies · '+str(len(selected)))
@@ -364,7 +374,7 @@ def action(d):
                 return dict(message=message)
             if op=='detail':
                 info=outcomes.inspect(s,r)
-                return dict(aiReceipt=bool(r.get('desk_receipt_ai') and r['desk_receipt_ai']==local_ai.source(r)),holds=b.reasons(s,r),aiTask=routing.detect(local_ai.preview(s,r)),versions=r.get("reply_versions",[]),contact=contacts.view(broker),suggestedContact=contacts.suggestion(s,r,local_ai.current(local_ai.results(),ref,r)),steps=r.get('desk_steps',{}),ticket=r.get('their_ref'),held=bool(b.reasons(s,r)),senderCheck=info,check=b.digest(info),analysis=local_ai.current(local_ai.results(),ref,r),excerpt=local_ai.preview(s,r) if local_ai.config() else '',suggestion=r.get('desk_suggestion'),stale=r.get('desk_suggestion',{}).get('source')!=local_ai.source(r),revision=threads.revision(r,queue),notes=r.get('desk_notes',[]),
+                return dict(aiFinal=r.get('desk_final_ai',{}).get('reason') if r.get('state') in outcomes.FINAL else None,aiReceipt=bool(r.get('desk_receipt_ai') and r['desk_receipt_ai']==local_ai.source(r)),holds=b.reasons(s,r),aiTask=routing.detect(local_ai.preview(s,r)),versions=r.get("reply_versions",[]),contact=contacts.view(broker),suggestedContact=contacts.suggestion(s,r,local_ai.current(local_ai.results(),ref,r)),steps=r.get('desk_steps',{}),ticket=r.get('their_ref'),held=bool(b.reasons(s,r)),senderCheck=info,check=b.digest(info),analysis=display_analysis(local_ai.results(),ref,r),excerpt=local_ai.preview(s,r) if local_ai.config() else '',suggestion=r.get('desk_suggestion'),stale=r.get('desk_suggestion',{}).get('source')!=local_ai.source(r),revision=threads.revision(r,queue),notes=r.get('desk_notes',[]),
                             review=b.review(s,r),state=r['state'],history=r.get('log',[]),
                             resolved=bool(b.reasons(s,r) and not b.review(s,r)),subject=r.get('subject'),body=r.get('body'),sent=r.get('desk_out',[]),
                             incoming=r.get('desk_in',[]),url=addresses.form_url(broker),to=broker.get('email'),

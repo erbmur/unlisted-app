@@ -142,9 +142,11 @@ window.addEventListener('load', async () => {
   if(document.documentElement.scrollWidth>innerWidth+1)throw Error('Routing overflow');
   const savedConfirm=window.confirm;
   window.confirm=()=>true;
+  if(id('finalVerifier').value)throw Error('Verifier should be off');
+  id('finalVerifier').value='second';
   let chosen=null;
   api=async(path,d)=>{
-    if(d?.op==='routeSave'){chosen=d.routes;return {message:'Verified'};}
+    if(d?.op==='routeSave'){chosen=d.routes;if(d.finalVerifier!=='second')throw Error('Lost verifier');return {message:'Verified'};}
     return liveApi(path,d)
   };
   await click('[data-c=routeSave]');

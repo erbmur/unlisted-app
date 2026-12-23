@@ -335,13 +335,13 @@ with tempfile.TemporaryDirectory() as temp, patch.dict(os.environ,FDB_HOME=temp,
     with patch.object(updates.httpx,'get') as get:
         updates.daily()
         get.assert_not_called()
-        get.return_value.json.return_value=dict(tag_name='v0.21.0')
+        get.return_value.json.return_value=dict(tag_name='v0.22.0')
         api.action(dict(op='watchRelease',ref='on'))
         updates.daily()
         updates.daily()
         get.assert_called_once()
         assert get.call_args.args==(updates.SOURCE,) and updates.status()['available']
-        get.return_value.json.return_value=dict(tag_name='v0.20.0')
+        get.return_value.json.return_value=dict(tag_name='v0.21.0')
         op('checkRelease')
         assert not updates.status()['available']
         get.side_effect=updates.httpx.ConnectError('offline')
@@ -524,6 +524,72 @@ with tempfile.TemporaryDirectory() as temp, patch.dict(os.environ,FDB_HOME=temp,
     def staff(auth=signed, **opts):
         opts.setdefault('state',staff_base)
         return arrive(auth=auth,sender='broker.example',**opts)['requests'][ref]
+    import verdict, routing, json
+    import local_ai
+    aligned=signed+'; dmarc=pass header.from=broker.example'
+    statement=('Hello,\n\nThank you for submitting your privacy request. Your request has been honored. '
+               'Based on the IDs you provided, we have checked our systems and we do not hold any of your data. '
+               'Additionally, we have added your IDs to an exclusion list.\n\n'
+               'Also, if you share your social media handles, we will check our systems and delete those IDs as well, if they are present. '
+               'We invite you to learn more about Example business, our technologies, and privacy practices, '
+               'including the full range of opt-out options, by visiting our Privacy Policy: https://broker.example/privacy/.\nBest regards,')
+    assert staff(aligned,text=statement+' Fictional Data Privacy Team')['state']=='no_record'
+    assert staff(text='We do not hold any of your data.')['state']=='no_record'
+    assert staff(aligned,text=statement,state=dict(staff_base,desk_processing='assisted'))['state']=='sent'
+    preview21=op('reprocessPreview')['rows']
+    assert preview21[0]['basis']=='explicit'
+    op('reprocessApply',tokens=[preview21[0]['token']])
+    assert op('detail')['state']=='no_record'
+    for bad in (statement+' We still retain some data.',statement.replace('if you share','you must share'),
+                '> '+statement,'We do not hold any of your data. However we need ID.'):
+        assert staff(aligned,text=bad)['state']=='sent' and not op('reprocessPreview')['rows']
+    assert staff('',text=statement)['state']=='sent'
+    rules21={k:dict(routing.DEFAULT) for k in routing.TASKS}
+    config21=dict(endpoint='http://localhost:11434',model='first',mode='automatic',routes=rules21,
+                  pool={'second':dict(model='second',provider='openai',name='Check',endpoint='http://localhost:9000/v1')})
+    routing.save(config21)
+    op('routeSave',destination=local_ai.config(),routes=rules21,finalVerifier='second')
+    claim21='We do not maintain your personal information.'
+    def evaluate21(text=claim21,cat='no_record',confidence='medium',second=None,quote=None,auth=aligned,stale=False):
+        (b.CONTROL/'analysis.json').unlink(missing_ok=True)
+        row=staff(auth,text=text)
+        assert row['state']=='sent',row['state']
+        answer=dict(category=cat,confidence=confidence,evidence=quote or text)
+        answers=[dict(answer,summary='Claim',next_step='Check',reply=''),second or dict(answer,confidence='high')]
+        def complete(profile,messages,schema,tokens,root):
+            val=answers.pop(0)
+            if 'evidence' not in schema['required']:
+                val.pop('evidence',None)
+            if profile['model']=='second':
+                assert messages[1]['content']==text and 'Claim' not in messages[0]['content']
+            return dict(message=dict(content=json.dumps(val)))
+        with patch.object(local_ai,'completion',side_effect=complete) as stub:
+            assert local_ai.tick()
+            if stale:
+                changed=storage.load()
+                changed['requests'][ref]['manual_flags'].append('wants_id')
+                storage.save(changed)
+            jobs.processing.consume()
+            jobs.processing.consume()
+            return storage.load()['requests'][ref]['state'],stub.call_count
+    assert evaluate21()==('no_record',2)
+    assert op('detail')['analysis']['settled'] and op('detail')['aiFinal']
+    assert evaluate21(confidence='high')==('no_record',1)
+    assert evaluate21(confidence='low')==('sent',1)
+    assert evaluate21(quote='Invented.')==('sent',1)
+    assert evaluate21(stale=True)==('sent',2)
+    assert evaluate21(second=dict(category='unclear',confidence='high',evidence=claim21))==('sent',2)
+    assert evaluate21(second=dict(category='no_record',confidence='high',evidence='Invented.'))==('sent',2)
+    assert evaluate21(auth='')==('sent',1)
+    assert evaluate21(text='We purged all your personal data.',cat='deletion_claim',confidence='high')==('done',2)
+    rules21['inbox']['local']=True
+    op('routeSave',destination=local_ai.config(),routes=rules21,finalVerifier='second')
+    assert evaluate21()==('sent',1)
+    op('routeSave',destination=local_ai.config(),routes=rules21,finalVerifier='')
+    assert evaluate21(confidence='high')==('sent',1)
+    op('aiOff')
+    smtp.assert_not_called()
+    print('PASS scoped no-record replies, saved replay, dual evidence, conflicting models, stale holds and local-only verification')
     first=staff()
     assert first['state']=='no_record',first['desk_in'][-1]
     msg=first['desk_in'][-1]

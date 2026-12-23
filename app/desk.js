@@ -105,7 +105,7 @@ function currentDecision(d,r){
  ${step?`<div class="spread"><b>${step==='verified'?'Check verification':'Check form'} · ${r.stepRecorded?'Recorded':'Needs checking'}</b>${btn('View actions →','steps','','link')}</div>
  <p>Verify the sender and destination independently. Unlisted never follows confirmation links or submits forms.</p>`:''}
  ${why?'<b>At arrival · '+esc(why.mode)+(why.trust?' · '+esc(why.trust):'')+'</b><p>'+esc(why.reason)+'</p>':latest?'<p>No saved decision for this message. Check the original and history.</p>':''}
- ${d.aiReceipt?'<p>Python accepted an authenticated high-confidence AI receipt label. The deadline was kept.</p>':d.analysis?'<p>AI analysis is shown below. Its label alone does not settle this request.</p>':''}
+ ${d.aiFinal?'<p>'+esc(d.aiFinal)+'</p>':d.aiReceipt?'<p>Python accepted an authenticated high-confidence AI receipt label. The deadline was kept.</p>':d.analysis?'<p>AI analysis is shown below. Its label alone does not settle this request.</p>':''}
  ${d.holds?.length?'<p>Current flags · '+esc(d.holds.join(', ').replaceAll('_',' '))+'</p>':''}
  </section>`
 }
@@ -197,6 +197,11 @@ function routingPanel(){
  return `<div class="event" data-route="${esc(task)}"><div class="spread"><b>${esc(title)}</b><label><input type="checkbox" class="localOnly" ${r.local?'checked':''}> Local only</label></div>
  <div class="pair"><label>Primary<select class="primaryModel">${pick(r.primary,false)}</select></label><label>Fallback<select class="backupModel">${pick(r.fallback,true)}</select></label></div></div>`
  }).join('')}
+ <div class="event"><h3>Final outcome verification</h3>
+ <label>Independent verifier<select id="finalVerifier">${pick(c.finalVerifier,true)}</select></label>
+ <p>None keeps AI-assisted closure off. Choosing a verifier enables it for new, authenticated first replies with Automatic inbox analysis and Autonomous processing.</p>
+ <p>Python checks exact quotes. A high-confidence no-record statement can close after one model. Medium-confidence no-record and all deletion claims need a second model to agree with high confidence. Choose a different model ID from the classifier.</p>
+ <p>The verifier can receive the same redacted excerpt. Local-only tasks block external verification. No fallback or mail is sent by this check.</p></div>
  <div class="actions">${btn('Save routing','routeSave','','primary')}</div>
  <details><summary>Model usage</summary><p>Counts of campaign calls, excluding connection tests. Fallback calls also count towards success or failure. Refresh for new activity.</p>
  ${(data.aiUsage||[]).slice().reverse().map(x=>`<div class="event"><b>${esc(x.task)} · ${esc(x.name)} · ${esc(x.model)}</b><p>${x.success} succeeded · ${x.failed} failed · ${x.fallback} fallback</p><small>Last call · ${esc(stamp(x.last))}</small></div>`).join('')||'<p>No calls recorded yet.</p>'}</details></div>`
@@ -225,7 +230,7 @@ async function routeAction(c,v){
    routes[el.dataset.route]={primary,fallback,local}
   }
   if(!confirm('Use these models for future tasks? Selected fallback providers can receive the same excerpts. Background analysis uses these routes without preview when enabled. Saving resets pending analyses.'))return;
-  await change(c,{routes,destination})
+  await change(c,{routes,destination,finalVerifier:id('finalVerifier').value})
  }
  if(c==='aiAdd'&&id('routing'))switchPane('Settings','routes');
  id('routing')?.scrollIntoView({block:'start'})
@@ -301,11 +306,14 @@ function interpretation(a,ref){
  if(!a)return '';
  if(a.status==='failed')return '<p>Background analysis failed. Check the AI connection and retry manually.</p>';
  const receipt=['acknowledgement','processing'].includes(a.category)&&data.items.find(row=>row.ref===ref)?.state==='sent'&&!data.preview;
- const actions=(receipt?btn('Verify and acknowledge','aiReceipt',ref,'primary'):'')+(a.status==='dismissed'?btn('Accept label','aiAccept',ref):
+ const actions=a.settled?'':(receipt?btn('Verify and acknowledge','aiReceipt',ref,'primary'):'')+(a.status==='dismissed'?btn('Accept label','aiAccept',ref):
    (a.status==='suggested'?btn('Accept label','aiAccept',ref,'primary'):'')+btn('Dismiss','aiDismiss',ref));
  return `<div class="guidance" data-analysis="${esc(a.id)}">
  <b>${sample?'Fictional example':'AI'} · ${esc(aiName(a.category))}</b>
  <small>${esc(a.confidence)} confidence (model estimate) · ${esc(a.status)} · ${esc(a.origin)} · ${esc(routeBadge(a.route)||a.model)} ${esc(stamp(a.date))}</small>
+ ${a.check?'<p><b>Outcome check</b> · '+esc(a.check)+'</p>':''}
+ ${a.evidence?'<p>Model quote · '+esc(a.evidence)+'</p>':''}
+ ${a.confirmation?'<p>Independent check · '+esc(a.confirmation.model)+' · '+esc(a.confirmation.evidence)+'</p>':''}
  ${a.route?.draftRoute?'<small>Draft · '+esc(routeBadge(a.route.draftRoute))+'</small>':''}
  ${a.route?.draftSkipped?'<p>Draft skipped due to routing restrictions or an unavailable drafting model.</p>':''}
  <details ${a.status==='dismissed'?'':'open'}><summary>Model interpretation</summary>
@@ -422,7 +430,7 @@ function downloadCSV(){
  link.download='unlisted-'+data.analytics.today+'.csv';link.click();setTimeout(()=>URL.revokeObjectURL(link.href),30000)
 }
 function releases(){
- const u=data.updates||{current:'0.20.0'};
+ const u=data.updates||{current:'0.21.0'};
  return `<div class="card"><div class="spread"><h2>Software updates</h2><span class="pill">Installed v${esc(u.current)}</span></div>
  <p>${u.failed?'Check failed. Try again later. ':''}${u.available?'Update available · v'+esc(u.latest):u.latest&&!u.failed?'Up to date':!u.checked?'No checks yet':''} ${u.checked?' · '+esc(stamp(u.checked)):''}</p>
  <div class="flex">${btn('Check now','checkRelease')}${btn(u.automatic?'Disable daily checks':'Enable daily checks','watchRelease',u.automatic?'off':'on')}<a style="color:var(--accent)" href="https://github.com/erbmur/unlisted-app/releases/latest" target="_blank" rel="noreferrer">View release ↗</a></div>
@@ -467,7 +475,7 @@ function settings(){
  ${data.preview?field('password','App password (leave blank to retest)','','password','autocomplete="new-password"')+'<p>Uses SMTP and IMAP login only. Stores the key on this host after success. Use HTTPS or an SSH tunnel.</p><button>Test and save</button>':btn('Check inbox','sync')}</form></div></div>
  `;
  const system=`<div class="pair"><div class="card"><h2>Snapshots</h2><p>Local records, including correspondence. Credentials are separate.</p>${btn('Create snapshot','backup')}${data.backups.map(x=>`<div class="event spread"><small>${esc(x)}</small>${data.preview?btn('Restore','restore',x):''}</div>`).join('')}</div>
- <div class="card"><h2>System</h2><p>Unlisted 0.20.0 · Read-only MCP and report key</p><code>SHA-256 · ${esc(data.fingerprint)}</code><div class="flex actions">${btn('Rotate key','rotate')}${btn('Refresh directory','refresh')}</div><p>Refreshing the registry may change brokers and draft recipients.</p></div></div>
+ <div class="card"><h2>System</h2><p>Unlisted 0.21.0 · Read-only MCP and report key</p><code>SHA-256 · ${esc(data.fingerprint)}</code><div class="flex actions">${btn('Rotate key','rotate')}${btn('Refresh directory','refresh')}</div><p>Refreshing the registry may change brokers and draft recipients.</p></div></div>
  <div class="card"><h2>Mailbox jobs</h2>${data.jobs.length?data.jobs.map(x=>'<details><summary>'+esc(stamp(x.started)+' • '+x.stage)+'</summary><pre>'+esc(JSON.stringify(x,null,2))+'</pre></details>').join(''):'No jobs recorded in this instance.'}</div>`;
  return panelSet('Settings',[
   ['profile','Profile & Gmail',profile+account],
@@ -588,8 +596,8 @@ let inboxTab='Active';
 const inTab=(r,t)=>r.thread.count&&(t==='All'||(t==='Action required'?r.review.length:t==='Completed'?(!r.review.length&&['done','no_record'].includes(r.state)):(r.review.length||!['done','no_record'].includes(r.state))));
 function showReprocess(rows){
  show(`<h2>Reprocess existing conversations</h2>
- <p>This checks final replies after a refusal and same-domain replies with saved DKIM and thread evidence. Older messages without that evidence need individual review. Requests with queued mail or other holds stay in review. Open a conversation to read it, then preview again to select it.</p>
- ${rows.map(x=>`<div class="event spread"><label><input type="checkbox" name="settle" value="${esc(x.token)}"> ${esc(x.broker)} · ${esc(outcomeNames[x.kind])} · ${x.basis==='corroborated'?'DKIM and thread matched':'Follow-up after refusal'}</label>${btn(x.ref,'open',x.ref,'link')}</div>`).join('')||'<p>No eligible replies. Check Sender and outcome under Actions for individual replies.</p>'}
+ <p>This checks explicit no-record statements, final replies after a refusal and same-domain replies with saved DKIM and thread evidence. Older messages without that evidence need individual review. Requests with queued mail or other holds stay in review. Open a conversation to read it, then preview again to select it.</p>
+ ${rows.map(x=>`<div class="event spread"><label><input type="checkbox" name="settle" value="${esc(x.token)}"> ${esc(x.broker)} · ${esc(outcomeNames[x.kind])} · ${x.basis==='explicit'?'Explicit no-record statement':x.basis==='corroborated'?'DKIM and thread matched':'Follow-up after refusal'}</label>${btn(x.ref,'open',x.ref,'link')}</div>`).join('')||'<p>No eligible replies. Check Sender and outcome under Actions for individual replies.</p>'}
  ${rows.length?'<p>Selected requests will close. Existing mailbox housekeeping rules will apply. No mail will be sent.</p>'+btn('Apply selected outcomes','reprocessApply','','primary'):''}`)
 }
 function mailbox(){
@@ -876,7 +884,7 @@ function processingPanel(){
  return `<form class="card" data-op="processing"><h2>Reply processing</h2>
  <label>Campaign decisions<select name="level">${['manual','assisted','autonomous'].map((v,i)=>`<option value="${v}" ${v===mode?'selected':''}>${['Manual · review incoming replies','Assisted · handle routine receipts','Autonomous · also settle verified outcomes'][i]}</option>`).join('')}</select></label>
  <p>Assisted keeps the original deadline for authenticated receipts, progress reports and out-of-office replies. Autonomous also closes clear, verified deletion and no-record reports. Bounces remain delivery events.</p>
- <p>In Autonomous mode an exact, plain-text final reply can qualify after a subject change when sender authentication, a unique broker domain and the original message ID match. Check the saved decision inside each new message.</p><p>AI is optional. Automatic AI labels can acknowledge a verified, ambiguous reply in Autonomous mode. Outgoing AI replies have separate permissions under AI replies.</p>
+ <p>In Autonomous mode an exact, plain-text final reply can qualify after a subject change when sender authentication, a unique broker domain and the original message ID match. Check the saved decision inside each new message.</p><p>AI is optional. Automatic AI labels can acknowledge a verified, ambiguous reply in Autonomous mode. Optional final outcome verification is configured under Settings → AI routing. Outgoing AI replies have separate permissions under AI replies.</p>
  ${refs.length?`<h3>Previously acknowledged</h3><p>These requests still have an old receipt hold. Restore scheduled reminders only for requests you verified. Overdue reminders may be sent at the next enabled dispatch.</p>
  ${refs.map(ref=>btn(data.items.find(x=>x.ref===ref)?.broker||ref,'open',ref)).join(' ')}
  <label><input type="checkbox" name="recover" value="${esc(data.recoverKey)}"> Restore reminder eligibility for these ${refs.length} requests</label>`:''}

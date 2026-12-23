@@ -89,13 +89,20 @@ def modify(d):
             raise ValueError('Settings changed. Refresh and try again.')
         if d['op']=='routeSave':
             check(d['routes'],cfg)
+            key=d.get('finalVerifier','')
+            if not isinstance(key,str) or (key and key not in profiles(cfg)):
+                raise ValueError('Choose a saved verifier.')
+            if key:
+                cfg['finalVerifier']=key
+            else:
+                cfg.pop('finalVerifier',None)
             cfg['routes']=d['routes']
             msg='AI routing saved. Existing mail approvals are not expanded.'
         else:
             k=d['id']
             if k not in cfg.get('pool',{}):
                 raise ValueError('Unknown model.')
-            if any(k in (v['primary'],v['fallback']) for v in cfg.get('routes',{}).values()):
+            if k==cfg.get('finalVerifier') or any(k in (v['primary'],v['fallback']) for v in cfg.get('routes',{}).values()):
                 raise ValueError('Replace this model in routing and save before removing it.')
             del cfg['pool'][k]
             msg='Saved connection removed.'
@@ -128,7 +135,7 @@ def count(task,profile,backup,ok):
             name=profile.get('name','Default')
             model=profile['model']
             key=b.digest([task,name,model,profile['endpoint']])
-            row=data.setdefault(key,dict(task=TASKS[task],name=name,model=model,success=0,failed=0,fallback=0))
+            row=data.setdefault(key,dict(task=TASKS.get(task,'Final outcome verification'),name=name,model=model,success=0,failed=0,fallback=0))
             row['success' if ok else 'failed']+=1
             row['fallback']+=int(backup)
             row['last']=b.now().isoformat(timespec='seconds')

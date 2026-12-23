@@ -66,7 +66,7 @@ def private_config():
 
 def public(saved):
     info={k:v for k,v in saved.items() if k in ('endpoint','model','provider','mode','instructions',
-        'notify','generation','hasKey','connection','routingId','routes')}
+        'notify','generation','hasKey','connection','routingId','routes','finalVerifier')}
     if saved.get('pool'):
         info['pool']={k:{field:p[field] for field in ('name','provider','endpoint','model','hasKey') if field in p}
                       for k,p in saved['pool'].items()}
@@ -236,6 +236,9 @@ def configure(d):
             if saved['routingId']!=d.get('routingId'):
                 raise ValueError('Refresh the current routing settings first.')
             options.update(pool=saved.get('pool',{}),routes=saved.get('routes',{}))
+            # Changing the default endpoint must not silently redirect verification.
+            if saved.get('finalVerifier') and (saved.get('endpoint'),saved.get('model'))==(options.get('endpoint'),options.get('model')):
+                options['finalVerifier']=saved['finalVerifier']
             routing.save(options)
         elif provider=='openai':
             b.write(path,options)
@@ -298,7 +301,7 @@ def analyse(d,lock):
         BUSY.release()
 
 
-def infer(c,text,task=None):
+def infer(c,text,task=None,*,evidence=False):
     routes=c.get('routes') or {}
     task=(task or routing.detect(text)) if routes else 'inbox'
     if task not in routing.TASKS or task=='rewrite':
@@ -308,8 +311,12 @@ def infer(c,text,task=None):
         prompt=SYSTEM+'\n'+routing.HINTS.get(which,'')+'\nStyle preferences only: '+c.get('instructions','')
         if separate and which!='draft':
             prompt+='\nFor this classification step put only YES in reply if a reply is useful, otherwise leave reply empty. Do not draft text.'
+        schema=SCHEMA
+        if evidence and which==task:
+            prompt+='\nFor no_record or deletion_claim quote one complete, exact supporting sentence in evidence. Leave evidence empty otherwise. Never infer erasure from an opt-out, a promise, a conditional statement or quoted text. Leave reply empty for final outcomes.'
+            schema=dict(SCHEMA,required=[*FIELDS,'evidence'],properties={**SCHEMA['properties'],'evidence':dict(type='string')})
         messages=[dict(role='system',content=prompt),dict(role='user',content=text)]
-        return routing.dispatch(c,which,lambda profile:parse(completion(profile,messages,SCHEMA,900,c)))
+        return routing.dispatch(c,which,lambda profile:parse(completion(profile,messages,schema,900,c),schema))
     answer,info=ask(task)
     if separate and answer['reply'].strip() and answer['reply'].strip().lower() not in ('no','none','n/a'):
         answer['reply']=''
@@ -328,10 +335,10 @@ def infer(c,text,task=None):
     return answer
 
 
-def parse(result):
+def parse(result,schema=SCHEMA):
     try:
         response=json.loads(result['message']['content'])
-        if (not isinstance(response,dict) or set(response)!=set(FIELDS) or any(
+        if (not isinstance(response,dict) or set(response)!=set(schema['required']) or any(
             not isinstance(v,str) or len(v)>3000 for v in response.values()) or
             not response['summary'].strip() or not response['next_step'].strip() or
             response['category'] not in KINDS or response['confidence'] not in LEVELS):
@@ -414,7 +421,12 @@ def tick():
         if not b.master() or config()!=c:
             return False
         try:
-            answer=infer(c,text)
+            import verdict
+            if verdict.possible(s,r,c):
+                answer=infer(c,text,evidence=True)
+                verdict.check(c,text,answer)
+            else:
+                answer=infer(c,text)
         except Exception:
             answer={}
         with guard():

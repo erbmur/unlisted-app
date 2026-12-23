@@ -127,11 +127,14 @@ def consume():
             return
         changed=False
         items=local_ai.results()
-        import correspondence
+        import correspondence, verdict
         if correspondence.stage(s,items):
             changed=True
         for ref,r in s['requests'].items():
             item=local_ai.current(items,ref,r)
+            if verdict.consume(s,r,cfg,item):
+                changed=True
+                continue
             if (not item or item['status']!='automatic' or item['origin']!='inbox'
                     or item.get('generation')!=cfg.get('generation') or not r.get('desk_in')
                     or r.get('desk_resolved') or r.get('desk_decision')==item['source']
@@ -196,6 +199,8 @@ def explain(s,r,entry,original,prior):
     if entry.get('corroborated'):
         trust='Corroborated'
         why='DKIM matched the unique broker domain, original message ID, subject and reference. No DMARC verdict was available.'
+    elif entry.get('explicit'):
+        why='Python matched an explicit no-record statement for the supplied identifiers and verified the original thread.'
     elif entry.get('superseded'):
         why='Authenticated final reply matched this request and superseded the earlier refusal.'
     elif kind in ('done','no_record'):

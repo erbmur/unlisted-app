@@ -13,7 +13,7 @@ Track personal data removal requests from one private dashboard. Preview the let
 
 **Finding your way around Unlisted** · Open a request to see its conversation. Use **Actions** for verification, forms, outcomes and contact changes. **Notes & history** keeps your private record. **Outbox** separates the current queue, AI replies and tomorrow’s forecast. On a phone, use **Menu** to change pages. Switching tabs within a page keeps your edits until you save, refresh or leave the page.
 
-Try it offline by downloading [Unlisted-Demo.html](https://github.com/erbmur/unlisted-app/releases/download/v0.20.0/Unlisted-Demo.html) and opening it in a browser. The demo uses fictional records and disables changes.
+Try it offline by downloading [Unlisted-Demo.html](https://github.com/erbmur/unlisted-app/releases/download/v0.21.0/Unlisted-Demo.html) and opening it in a browser. The demo uses fictional records and disables changes.
 
 ## What it does
 
@@ -24,6 +24,14 @@ Try it offline by downloading [Unlisted-Demo.html](https://github.com/erbmur/unl
 - Optionally connect a trusted read-only MCP client. No AI model or external scheduler is required.
 
 **Before sending** consider whether the recipient is likely to hold your data. A directory entry does not establish that a broker has a record about you. Sending a letter discloses the information you include and the sending address. Check suggested classifications against Gmail. An advertising opt-out alone does not establish erasure.
+
+## Evidence checks in v0.21
+
+Python recognises an explicit statement that the broker holds none of your data, including the optional offer to search social handles after excluding the supplied IDs. It never supplies those handles. In **Review → Reprocess existing conversations**, eligible saved first replies can be previewed without using a model. Check the original before selecting an outcome. No-record reports apply to the details searched and can coexist with an exclusion list.
+
+**Optional AI-assisted closure is off by default.** Enable Automatic inbox analysis and Autonomous reply processing, then open **Settings → AI routing**. Choose the primary inbox model and an **Independent verifier** with a different model ID, then save routing. Choose None to turn it off. Changing the default model or endpoint clears this choice. The verifier receives the same redacted excerpt without the first model’s opinion. Redaction may miss personal information. A local-only route prevents remote verification. There is no verifier fallback. Distinct model IDs cannot establish that two gateway aliases use different underlying models.
+
+For new, authenticated, matching first replies that Python finds unclear, Python checks a complete supporting sentence against the unquoted original and redacted text. A high-confidence no-record finding can qualify with one model. Medium-confidence no-record findings and deletion reports require independent high-confidence agreement. Low confidence, unrecognised wording, conflicting evidence, other holds, queued correspondence or missing checks leave the request open. Model confidence is self-reported. Check the decision history. Existing mailbox housekeeping applies to closed requests. This feature gives no additional permission to send mail.
 
 ## Sender checks in v0.20
 
@@ -108,11 +116,11 @@ Existing connections start in **Manual**. Choose an inbox mode in **Settings →
 
 - **Manual** sends only excerpts you review and submit. Open any older request to analyse its latest reply again. Paste the body again if it was never stored.
 - **Assisted** lets the mail worker send the newest ambiguous matched reply per request to the configured provider after sync, without preview. The worker needs network access to that provider. Choose **Accept label** or **Dismiss** in the conversation.
-- **Automatic** also applies acknowledgement and progress labels when the model reports high confidence and proposes no reply. All other labels require review. Confidence is a model estimate and can be wrong.
+- **Automatic** also applies acknowledgement and progress labels when the model reports high confidence and proposes no reply. Optional final outcome checks use their own rules above. Other labels require review. Confidence is a model estimate and can be wrong.
 
 Background modes apply to new mail only. Saving AI settings cancels pending work. Stop automation to suspend background analysis. Pausing sending alone leaves it running. A call already sent cannot be recalled. Refresh Inbox to filter suggested, applied or failed analyses. Retry failures manually. Optional analysis notifications send a count via the configured notification service.
 
-The newest interpretation per request, including suggested text and results from pasted excerpts, is stored in control/analysis.json. It can include private details. Protect this folder and full backups. New replies hide older interpretations. Disabling AI removes the connection and keeps saved results. Reanalysis replaces a result. Unlisted does not give the model permission to access SMTP, submit forms, confirm deletion, release holds, close reviews, change deadlines or call tools. Accepting a label alone leaves the tracker unchanged. The separate Autonomous policy below can record a verified receipt. Private notes and AI results stay out of MCP. The offline demo uses a fixed example.
+The newest interpretation per request, including suggested text and results from pasted excerpts, is stored in control/analysis.json. It can include private details. Protect this folder and full backups. New replies hide older interpretations. Disabling AI removes the connection and keeps saved results. Reanalysis replaces a result. Unlisted does not give the model permission to access SMTP, submit forms, confirm deletion, release holds, close reviews, change deadlines or call tools. Accepting a label alone leaves the tracker unchanged. The separate Autonomous policy can record verified receipts and eligible evidence-backed outcomes. Private notes and AI results stay out of MCP. The offline demo uses a fixed example.
 
 
 ## Analytics and updates
@@ -143,7 +151,7 @@ Select a campaign mode in **Automation → Reply processing**. This setting is s
 
 - **Manual** leaves incoming replies for review. Delivery failures continue to be tracked.
 - **Assisted** (default) recognises authenticated routine receipts, processing notices and out-of-office messages. A broker may replace your subject with its own ticket number. Without a matching thread or reference, a routine acknowledgement also needs a recognised ticket and receipt phrase, the registered sender domain and only one open request for that domain. Truncated messages remain for review.
-- **Autonomous** additionally settles clear verified Python outcomes. With **AI provider → Automatic**, a high-confidence acknowledgement or progress label on a new ambiguous first reply can record receipt only after independent authentication and request matching. Pasted, edited and historical labels are excluded. The model cannot settle a request, compose automatic mail or change deadlines.
+- **Autonomous** additionally settles clear verified Python outcomes. With **AI provider → Automatic**, a high-confidence acknowledgement or progress label on a new ambiguous first reply can record receipt only after independent authentication and request matching. Pasted, edited and historical labels are excluded. Final decisions require separate evidence checks as described above. Sending permissions remain separate.
 
 **Acknowledged · Waiting** means the request is open. **Reminder held** signals a review hold even after clearing the review. For previously verified v0.10 receipts, check **Previously acknowledged** before restoring eligible reminders. Only explicitly selected recovery restores these older holds in bulk. Check the original email first. Existing daily caps and sending settings apply. **Automation activity** lists recent decisions. Clearing a review never records a deletion.
 
@@ -176,7 +184,7 @@ Use an x86-64 Linux host with rootful Docker, Compose v2, Bash, curl and OpenSSL
 
 ```bash
 mkdir unlisted-service && cd unlisted-service
-release=https://github.com/erbmur/unlisted-app/releases/download/v0.20.0
+release=https://github.com/erbmur/unlisted-app/releases/download/v0.21.0
 curl -fsSLO "$release/compose.registry.yaml"
 curl -fsSLO "$release/install.sh"
 less install.sh
@@ -200,7 +208,7 @@ Back up your deployment first, pause sending and let current jobs finish. Keep t
 
 If switching from a v0.3.0 source build, download the new compose.registry.yaml asset into your existing deployment folder. Use `docker compose -f compose.registry.yaml --profile mail` in place of `docker compose --profile mail` below. Keep using that file for future operations. Check your port binding and any local customisations first.
 
-Set UNLISTED_VERSION in the deployment .env to the desired compatible tag, for example 0.20.0. Run as your Docker administrator.
+Set UNLISTED_VERSION in the deployment .env to the desired compatible tag, for example 0.21.0. Run as your Docker administrator.
 
 ```bash
 docker compose --profile mail pull
