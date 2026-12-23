@@ -184,8 +184,9 @@ def action(d):
             selected=[x for x in rows if x['token'] in tokens]
             ensure(len(selected)==len(tokens),'A conversation changed. Preview again.')
             for row in selected:
-                outcomes.settle_followup(s,s['requests'][row['ref']],row['kind'],saved=True)
-            b.note(s,'Reprocessed saved follow-ups · '+str(len(selected)))
+                settle=outcomes.settle_corroborated if row['basis']=='corroborated' else outcomes.settle_followup
+                settle(s,s['requests'][row['ref']],row['kind'],saved=True)
+            b.note(s,'Reprocessed saved replies · '+str(len(selected)))
             storage.save(s)
             return dict(message='Updated '+str(len(selected))+' requests. No emails sent.')
         if op in ('replySettings','replyApprove','replyCancel'):

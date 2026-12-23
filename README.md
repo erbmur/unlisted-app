@@ -13,7 +13,7 @@ Track personal data removal requests from one private dashboard. Preview the let
 
 **Finding your way around Unlisted** · Open a request to see its conversation. Use **Actions** for verification, forms, outcomes and contact changes. **Notes & history** keeps your private record. **Outbox** separates the current queue, AI replies and tomorrow’s forecast. On a phone, use **Menu** to change pages. Switching tabs within a page keeps your edits until you save, refresh or leave the page.
 
-Try it offline by downloading [Unlisted-Demo.html](https://github.com/erbmur/unlisted-app/releases/download/v0.19.0/Unlisted-Demo.html) and opening it in a browser. The demo uses fictional records and disables changes.
+Try it offline by downloading [Unlisted-Demo.html](https://github.com/erbmur/unlisted-app/releases/download/v0.20.0/Unlisted-Demo.html) and opening it in a browser. The demo uses fictional records and disables changes.
 
 ## What it does
 
@@ -25,11 +25,17 @@ Try it offline by downloading [Unlisted-Demo.html](https://github.com/erbmur/unl
 
 **Before sending** consider whether the recipient is likely to hold your data. A directory entry does not establish that a broker has a record about you. Sending a letter discloses the information you include and the sending address. Check suggested classifications against Gmail. An advertising opt-out alone does not establish erasure.
 
-## Follow-up and decision history in v0.19
+## Sender checks in v0.20
+
+Autonomous mode can close a request as **No records held** or **Deletion reported** when an employee replies from the broker’s unique registered domain. **High** indicates the existing aligned authentication check passed. **Corroborated** means Gmail reported matching DKIM with DMARC absent or none, the original message ID, subject and reference matched, and a clear final answer passed the additional checks. **Unverified** leaves the sender for review. Authentication alone never guarantees closure.
+
+The additional rule excludes shared or ambiguous domains, conflicting authentication, pending mail, previous holds and qualified answers. It grants no sending permissions. The decision history records the checks at arrival. Assisted mode leaves eligible replies for the saved preview. Older messages without a saved DKIM domain cannot qualify through this rule. Check the original in Gmail before trusting an individual reply.
+
+## Follow-up and decision history
 
 Autonomous mode can settle an authenticated final response immediately after a refusal, including when the previous reply draft was rejected. The sender domain, reference, request history and unquoted plain text must support the outcome. Other holds and pending mail block the change. A broker reporting no records is distinct from a deletion.
 
-In Inbox or Review, choose **Reprocess existing conversations** to preview eligible saved follow-ups. Nothing is selected by default. Check the original, select the outcomes to apply and confirm. This manual action works independently of processing mode. It uses saved evidence only, sends no mail and preserves history. Completed requests are subject to your existing housekeeping settings.
+In Inbox or Review, choose **Reprocess existing conversations** to preview eligible saved replies. Nothing is selected by default. Check the original, select the outcomes to apply and confirm. This manual action works independently of processing mode. It uses saved evidence only, sends no mail and preserves history. Completed requests are subject to your existing housekeeping settings.
 
 Open **Overview → Follow-up** for external steps, overdue requests, those due today through seven days ahead, and waiting requests without a recorded response or hold. These lists overlap. The tracker cannot see replies sent only to another mailbox. Verification and form hints use the latest saved message and may be wrong. Check the destination independently. Record completed steps under Actions or use Record form submission for an open form. A new message can flag a step again.
 
@@ -170,7 +176,7 @@ Use an x86-64 Linux host with rootful Docker, Compose v2, Bash, curl and OpenSSL
 
 ```bash
 mkdir unlisted-service && cd unlisted-service
-release=https://github.com/erbmur/unlisted-app/releases/download/v0.19.0
+release=https://github.com/erbmur/unlisted-app/releases/download/v0.20.0
 curl -fsSLO "$release/compose.registry.yaml"
 curl -fsSLO "$release/install.sh"
 less install.sh
@@ -194,7 +200,7 @@ Back up your deployment first, pause sending and let current jobs finish. Keep t
 
 If switching from a v0.3.0 source build, download the new compose.registry.yaml asset into your existing deployment folder. Use `docker compose -f compose.registry.yaml --profile mail` in place of `docker compose --profile mail` below. Keep using that file for future operations. Check your port binding and any local customisations first.
 
-Set UNLISTED_VERSION in the deployment .env to the desired compatible tag, for example 0.19.0. Run as your Docker administrator.
+Set UNLISTED_VERSION in the deployment .env to the desired compatible tag, for example 0.20.0. Run as your Docker administrator.
 
 ```bash
 docker compose --profile mail pull

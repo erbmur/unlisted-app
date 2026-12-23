@@ -192,7 +192,11 @@ def explain(s,r,entry,original,prior):
     domain=addresses.plain_domain(addresses.sender(entry['sender']))
     registered=addresses.email_domain(s['brokers'][r['broker']].get('email'))
     refs=set(re.findall(r'req-[a-f0-9]{8}',(entry['subject']+' '+entry['body']).lower()))
-    if entry.get('superseded'):
+    trust='High' if ev.get('aligned') and ev.get('single') else 'Unverified'
+    if entry.get('corroborated'):
+        trust='Corroborated'
+        why='DKIM matched the unique broker domain, original message ID, subject and reference. No DMARC verdict was available.'
+    elif entry.get('superseded'):
         why='Authenticated final reply matched this request and superseded the earlier refusal.'
     elif kind in ('done','no_record'):
         why='Authenticated original thread with a changed subject' if entry.get('thread_final') else (
@@ -213,6 +217,12 @@ def explain(s,r,entry,original,prior):
         why='An earlier message in this sync still needs review.'
     elif entry.get('processing')=='manual':
         why='Manual processing was selected when the reply arrived.'
+    elif entry.get('corroboration_hold'):
+        why=entry['corroboration_hold']
+    elif ev.get('dkim_fallback') and entry.get('processing')=='assisted':
+        why='DKIM matched the sender domain. Assisted mode leaves final outcomes for review.'
+    elif not ev.get('aligned') and ev.get('dmarc_absent'):
+        why='Gmail did not report DMARC. The additional DKIM or message checks did not pass.'
     elif not ev.get('aligned') or not ev.get('single'):
         why='Sender authentication was missing, ambiguous or unsuccessful.'
     elif refs and refs!={r['ref']}:
@@ -225,6 +235,6 @@ def explain(s,r,entry,original,prior):
         why='No matching request reference or original thread.'
     else:
         why='The wording, request state or existing holds did not allow automatic handling.'
-    return dict(original=original,mode=entry['processing'],before=prior,after=r['state'],result=kind,reason=why,
+    return dict(original=original,trust=trust,mode=entry['processing'],before=prior,after=r['state'],result=kind,reason=why,
                 sender=bool(ev.get('aligned') and ev.get('single')),thread=bool(ev.get('thread')),
                 reference='matched' if refs=={r['ref']} else 'conflict' if refs else 'absent')

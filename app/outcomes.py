@@ -38,14 +38,32 @@ def headers(msg, r):
     auth = ' '.join(str(msg.get('Authentication-Results', '')).lower().split())
     checks = {k:'unknown' for k in ('dkim','spf','dmarc')}
     aligned = set()
+    seen=set()
+    clean=bool(single and domain and len(msg.get_all('Authentication-Results',[]))==1)
+    signer=''
+    # Only missing DMARC or explicit none can qualify. A parse error is not absence.
     parts = auth.split(';')
     if parts[0].strip() == 'mx.google.com' and domain and single:
         for part in parts[1:]:
+            raw_part=part
             part = re.sub(r'\([^()]*\)', ' ', part).strip()
             m = re.match(r'(spf|dkim|dmarc)=(\w+)\b', part)
+            if (not m and re.search(r'\b(?:spf|dkim|dmarc)\b',raw_part)) or '(' in part or ')' in part:
+                clean=False
             if not m or '(' in part or ')' in part:
                 continue
             k, value = m.groups()
+            if (k in seen or not re.match(r'^(spf|dkim|dmarc)=\w+(?:\s|$)',part)
+                    or re.search(r'\b(?:dkim|spf|dmarc)\s*=',part[m.end():])
+                    or value not in {'dkim':('pass',),'spf':('pass','none'),'dmarc':('none',)}[k]):
+                clean=False
+            seen.add(k)
+            if k=='dkim' and value=='pass':
+                ids=re.findall(r'\sheader\.([di])=(\S+)',part)
+                if (ids and len(dict(ids))==len(ids)
+                        and all((v if key=='d' else v.rpartition('@')[2] if '@' in v else '')==domain
+                                for key,v in ids)):
+                    signer=domain
             if value not in ('pass','fail','softfail','none','neutral','temperror','permerror'):
                 continue
             checks[k] = value
@@ -56,7 +74,10 @@ def headers(msg, r):
     passed = ('dmarc' in aligned and checks['dmarc']=='pass'
               and any(k in aligned and checks[k]=='pass' for k in ('dkim','spf'))
               and not inbound.fails_sender_checks(msg))
-    return dict(thread=thread, authentication=checks, aligned=passed, single=single)
+    absent=('dmarc' not in seen and not re.search(r'\bdmarc\b',auth) and parts[0].strip()=='mx.google.com')
+    fallback=bool(clean and signer and (absent or checks['dmarc']=='none') and not inbound.fails_sender_checks(msg))
+    return dict(thread=thread, authentication=checks, aligned=passed, single=single,
+                dkim_domain=signer, dkim_fallback=fallback, dmarc_absent=absent)
 
 
 def inspect(s, r):
@@ -177,13 +198,66 @@ def settle_followup(s,r,kind,saved=False):
     processing.log(s,r,reason+' · '+kind.replace('_',' '))
 
 
+def corroboration(s,r,entry,info,saved=False):
+    """Narrow exception for final outcomes only. Never promote the general aligned flag."""
+    ev=info['evidence']
+    domain=info['domain']
+    if (not ev.get('dkim_fallback') or not ev.get('single') or not ev.get('thread')
+            or ev.get('authentication',{}).get('dkim')!='pass'
+            or ev.get('authentication',{}).get('dmarc')!=('unknown' if ev.get('dmarc_absent') else 'none')):
+        return 'Requires a verified DKIM domain and original message ID.'
+    if (not domain or domain!=info['registered'] or domain!=ev.get('dkim_domain')
+            or domain in inbound.SHARED_MAIL or not processing.unique(s,r,domain)
+            or domain in {addresses.email_domain(v) for v in person.own_emails(s['profile'])}
+            or any(k!=r['broker'] and addresses.email_domain(row.get('email'))==domain
+                   for k,row in s['brokers'].items())):
+        return 'Sender must match one unique registered broker domain.'
+    if not info['reference'] or not info['subject']:
+        return 'Original subject and request reference must both match.'
+    if (r['state'] not in WAITING or not r.get('sent_at') or r.get('via')=='form'
+            or r.get('answers') or r.get('late_reply') or r.get('desk_requeue')
+            or s.get('gmail_uncertain') or any(m['ref']==r['ref'] for m in s.get('mail',[]))):
+        return 'Request state or outstanding mail requires review.'
+    flags=set(b.reasons(s,r))
+    if saved:
+        if (flags!={'unclear'} or not b.review(s,r) or not entry.get('clear_before')
+                or entry.get('decision',{}).get('result')!='unclear'):
+            return 'Existing holds or incomplete decision history.'
+    elif flags:
+        return 'An existing review hold requires attention.'
+    if (entry.get('kind')!='unclear' or not entry.get('raw_hash')
+            or any(entry.get(k) for k in ('robot','html','truncated','ignored','batch_hold','delivery_notice','step'))
+            or processing.step_hint(entry) or info['classification'] not in FINAL
+            or entry.get('candidate')!=info['classification']):
+        return 'Only a clear, complete final reply qualifies.'
+    fresh=re.split(r'(?im)^\s*(?:>|From:|On .{1,300} wrote:|-----Original Message)|_{5,}',entry['body'])[0]
+    plain=' '.join(fresh.split())
+    if not plain or QUALIFIED.search(plain) or replies.classify(plain)!=info['classification']:
+        return 'The unquoted reply needs review.'
+    return ''
+
+
+def settle_corroborated(s,r,kind,saved=False):
+    reason=('Reviewed saved' if saved else 'Automatic')+' corroborated reply · DKIM domain, original thread and reference matched'
+    apply(s,r,kind,reason)
+    processing.log(s,r,reason+' · '+kind.replace('_',' '))
+
+
 def candidates(s):
     rows=[]
     for ref,r in s['requests'].items():
         kind=followup(s,r,saved=True)
+        basis='refusal'
+        if not kind and r.get('desk_in') and r['state'] in WAITING:
+            entry=r['desk_in'][-1]
+            if entry.get('evidence',{}).get('dkim_fallback') and entry.get('kind')=='unclear':
+                info=inspect(s,r)
+                if not corroboration(s,r,entry,info,saved=True):
+                    kind=info['classification']
+                    basis='corroborated'
         if kind:
-            rows.append(dict(ref=ref,broker=s['brokers'][r['broker']]['name'],kind=kind,
-                             token=b.digest([r,kind,s['brokers'][r['broker']]])))
+            rows.append(dict(ref=ref,basis=basis,broker=s['brokers'][r['broker']]['name'],kind=kind,
+                             token=b.digest([r,basis,kind,s['brokers'][r['broker']]])))
     return rows
 
 
@@ -203,6 +277,14 @@ def process(s,r,entry,result):
         return
     info=inspect(s,r)
     kind=info['classification']
+    if info['evidence'].get('dkim_fallback'):
+        entry['clear_before']=not bool(b.reasons(s,r))
+        entry['corroboration_hold']=corroboration(s,r,entry,info)
+        if processing.level(s)=='autonomous' and not entry['corroboration_hold']:
+            settle_corroborated(s,r,kind)
+            entry.update(kind=kind,corroborated=True)
+            result.update(kind=kind,meaning=replies.MEANING[kind])
+            return
     routine=processing.regular(s,r,entry,info)
     if routine and not b.reasons(s,r):
         processing.record(s,r,entry,routine,'Python')

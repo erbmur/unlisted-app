@@ -335,13 +335,13 @@ with tempfile.TemporaryDirectory() as temp, patch.dict(os.environ,FDB_HOME=temp,
     with patch.object(updates.httpx,'get') as get:
         updates.daily()
         get.assert_not_called()
-        get.return_value.json.return_value=dict(tag_name='v0.20.0')
+        get.return_value.json.return_value=dict(tag_name='v0.21.0')
         api.action(dict(op='watchRelease',ref='on'))
         updates.daily()
         updates.daily()
         get.assert_called_once()
         assert get.call_args.args==(updates.SOURCE,) and updates.status()['available']
-        get.return_value.json.return_value=dict(tag_name='v0.19.0')
+        get.return_value.json.return_value=dict(tag_name='v0.20.0')
         op('checkRelease')
         assert not updates.status()['available']
         get.side_effect=updates.httpx.ConnectError('offline')
@@ -517,6 +517,52 @@ with tempfile.TemporaryDirectory() as temp, patch.dict(os.environ,FDB_HOME=temp,
             result=jobs.run(state,'dummy',540,False)
             assert not result['accepted']
         return storage.load()
+    # A different mailbox on the broker domain, without a DMARC verdict.
+    staff_base=copy.deepcopy(base)
+    staff_base['brokers']['demo']['email']='compliance@broker.example'
+    signed='mx.google.com; dkim=pass header.i=@broker.example; spf=pass smtp.mailfrom=desk@broker.example'
+    def staff(auth=signed, **opts):
+        opts.setdefault('state',staff_base)
+        return arrive(auth=auth,sender='broker.example',**opts)['requests'][ref]
+    first=staff()
+    assert first['state']=='no_record',first['desk_in'][-1]
+    msg=first['desk_in'][-1]
+    assert msg['corroborated'] and not msg['evidence']['aligned'] and msg['decision']['trust']=='Corroborated'
+    assert staff(signed+'; dmarc=none header.from=broker.example',text='We have deleted all your personal data.')['state']=='done'
+    for bad in [signed.replace('@broker.example','@other.example',1),signed.replace('dkim=pass','dkim=fail'),
+                signed.replace('spf=pass','spf=softfail'),signed+'; dmarc=fail',signed+'; dmarc=temperror',
+                signed+'; dmarc=unexpected',signed+'; dmarc = fail',signed+'; dkim=fail',signed.replace('mx.google.com','other.example')]:
+        assert staff(bad)['state']=='sent',bad
+        assert not op('reprocessPreview')['rows']
+    for opts in [dict(parent='<different@broker.example>'),dict(text=body+' However we retain some records.'),
+                 dict(text=body+' req-ffeeccaa'),dict(extra='Authentication-Results: mx.google.com; dkim=pass\r\n'),
+                 dict(text='We are reviewing your request.\n> '+body),dict(text='We received your request.')]:
+        assert staff(**opts)['state']=='sent',opts
+        assert not op('reprocessPreview')['rows']
+    shared=copy.deepcopy(staff_base)
+    shared['brokers']['other']=dict(email='other@broker.example')
+    assert staff(state=shared)['state']=='sent'
+    held=copy.deepcopy(staff_base)
+    held['requests'][ref]['manual_flags']=['unclear']
+    assert staff(state=held)['state']=='sent' and not op('reprocessPreview')['rows']
+    pending=copy.deepcopy(staff_base)
+    pending['mail'].append(dict(ref=ref,label='reminder',to='compliance@broker.example',body='Example',subject='Pending'))
+    assert staff(state=pending)['state']=='sent' and not op('reprocessPreview')['rows']
+    assert staff(state=dict(staff_base,desk_processing='manual'))['state']=='sent'
+    assisted=dict(staff_base,desk_processing='assisted')
+    assert staff(state=assisted)['state']=='sent'
+    preview=op('reprocessPreview')['rows']
+    assert len(preview)==1 and preview[0]['basis']=='corroborated',preview
+    saved=storage.load()
+    old=copy.deepcopy(saved)
+    old['requests'][ref]['desk_in'][-1]['evidence'].pop('dkim_fallback')
+    storage.save(old)
+    assert not op('reprocessPreview')['rows']
+    storage.save(saved)
+    op('reprocessApply',tokens=[preview[0]['token']])
+    assert not op('reprocessPreview')['rows'] and op('detail')['state']=='no_record' and not storage.load()['mail']
+    smtp.assert_not_called()
+    print('PASS corroborated final replies, ambiguous authentication, holds, legacy evidence and saved review')
     original_state=copy.deepcopy(base)
     # Contact management regression
     import editor

@@ -255,7 +255,7 @@ dialog::backdrop{background:#06162680;backdrop-filter:blur(2px)}
 </g></symbol></svg>
 <div id="login" hidden><form id="access" class="card"><div class="brand"><svg><use href="#shield"/></svg>Unlisted</div><h1>Sign in</h1><p>Manage your data removal requests.</p><label>Username<input name="user" autocomplete="username" value="admin" required></label><label>Password<input type="password" name="password" autocomplete="current-password" required></label><button class="primary">Sign in →</button></form></div>
 <div id="shell" hidden>
-<aside><div class="brand"><svg><use href="#shield"/></svg>Unlisted</div><button id="menu" aria-controls="nav" aria-expanded="false">Menu</button><nav aria-label="Main navigation" id="nav"></nav><div id="asidefoot"><small>Unlisted  ·  v0.19.0</small><button id="logout">Sign out</button></div></aside>
+<aside><div class="brand"><svg><use href="#shield"/></svg>Unlisted</div><button id="menu" aria-controls="nav" aria-expanded="false">Menu</button><nav aria-label="Main navigation" id="nav"></nav><div id="asidefoot"><small>Unlisted  ·  v0.20.0</small><button id="logout">Sign out</button></div></aside>
 <main><header><div><small id="mode"></small><h1 tabindex="-1" id="title"></h1></div><div class="flex"><button id="theme" title="Change colour theme"></button><button id="refresh"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 10a8 8 0 1 0-.8 6M20 4v6h-6"/></svg> Refresh</button></div></header>
 <div id="banner"></div><div id="content"></div>
 <footer id="foot"></footer></main></div>
@@ -352,7 +352,7 @@ function audit(m){
  <dl><dt>Processing at arrival</dt><dd>${esc(x.mode)}</dd>
  <dt>Python result</dt><dd>${esc(x.original)} → ${esc(x.result)}</dd>
  <dt>Request at arrival</dt><dd>${esc(x.before)} → ${esc(x.after)}</dd>
- <dt>Sender authentication</dt><dd>${x.sender?'Passed':'Not confirmed'}</dd>
+ <dt>Sender authentication</dt><dd>${x.trust?esc(x.trust):x.sender?'Passed':'Not confirmed'}</dd>
  <dt>Original thread</dt><dd>${x.thread?'Matched':'Not matched'}</dd>
  <dt>Request reference</dt><dd>${esc(x.reference)}</dd></dl></details>`
 }
@@ -366,7 +366,7 @@ function currentDecision(d,r){
  ${['done','no_record'].includes(detected)&&!['done','no_record'].includes(r.state)?'<b>Python detected · '+esc(outcomeNames[detected])+'</b><p>Still open. Check the sender and outcome under Actions.</p>':''}
  ${step?`<div class="spread"><b>${step==='verified'?'Check verification':'Check form'} · ${r.stepRecorded?'Recorded':'Needs checking'}</b>${btn('View actions →','steps','','link')}</div>
  <p>Verify the sender and destination independently. Unlisted never follows confirmation links or submits forms.</p>`:''}
- ${why?'<b>At arrival · '+esc(why.mode)+'</b><p>'+esc(why.reason)+'</p>':latest?'<p>No saved decision for this message. Check the original and history.</p>':''}
+ ${why?'<b>At arrival · '+esc(why.mode)+(why.trust?' · '+esc(why.trust):'')+'</b><p>'+esc(why.reason)+'</p>':latest?'<p>No saved decision for this message. Check the original and history.</p>':''}
  ${d.aiReceipt?'<p>Python accepted an authenticated high-confidence AI receipt label. The deadline was kept.</p>':d.analysis?'<p>AI analysis is shown below. Its label alone does not settle this request.</p>':''}
  ${d.holds?.length?'<p>Current flags · '+esc(d.holds.join(', ').replaceAll('_',' '))+'</p>':''}
  </section>`
@@ -684,7 +684,7 @@ function downloadCSV(){
  link.download='unlisted-'+data.analytics.today+'.csv';link.click();setTimeout(()=>URL.revokeObjectURL(link.href),30000)
 }
 function releases(){
- const u=data.updates||{current:'0.19.0'};
+ const u=data.updates||{current:'0.20.0'};
  return `<div class="card"><div class="spread"><h2>Software updates</h2><span class="pill">Installed v${esc(u.current)}</span></div>
  <p>${u.failed?'Check failed. Try again later. ':''}${u.available?'Update available · v'+esc(u.latest):u.latest&&!u.failed?'Up to date':!u.checked?'No checks yet':''} ${u.checked?' · '+esc(stamp(u.checked)):''}</p>
  <div class="flex">${btn('Check now','checkRelease')}${btn(u.automatic?'Disable daily checks':'Enable daily checks','watchRelease',u.automatic?'off':'on')}<a style="color:var(--accent)" href="https://github.com/erbmur/unlisted-app/releases/latest" target="_blank" rel="noreferrer">View release ↗</a></div>
@@ -729,7 +729,7 @@ function settings(){
  ${data.preview?field('password','App password (leave blank to retest)','','password','autocomplete="new-password"')+'<p>Uses SMTP and IMAP login only. Stores the key on this host after success. Use HTTPS or an SSH tunnel.</p><button>Test and save</button>':btn('Check inbox','sync')}</form></div></div>
  `;
  const system=`<div class="pair"><div class="card"><h2>Snapshots</h2><p>Local records, including correspondence. Credentials are separate.</p>${btn('Create snapshot','backup')}${data.backups.map(x=>`<div class="event spread"><small>${esc(x)}</small>${data.preview?btn('Restore','restore',x):''}</div>`).join('')}</div>
- <div class="card"><h2>System</h2><p>Unlisted 0.19.0 · Read-only MCP and report key</p><code>SHA-256 · ${esc(data.fingerprint)}</code><div class="flex actions">${btn('Rotate key','rotate')}${btn('Refresh directory','refresh')}</div><p>Refreshing the registry may change brokers and draft recipients.</p></div></div>
+ <div class="card"><h2>System</h2><p>Unlisted 0.20.0 · Read-only MCP and report key</p><code>SHA-256 · ${esc(data.fingerprint)}</code><div class="flex actions">${btn('Rotate key','rotate')}${btn('Refresh directory','refresh')}</div><p>Refreshing the registry may change brokers and draft recipients.</p></div></div>
  <div class="card"><h2>Mailbox jobs</h2>${data.jobs.length?data.jobs.map(x=>'<details><summary>'+esc(stamp(x.started)+' • '+x.stage)+'</summary><pre>'+esc(JSON.stringify(x,null,2))+'</pre></details>').join(''):'No jobs recorded in this instance.'}</div>`;
  return panelSet('Settings',[
   ['profile','Profile & Gmail',profile+account],
@@ -850,8 +850,8 @@ let inboxTab='Active';
 const inTab=(r,t)=>r.thread.count&&(t==='All'||(t==='Action required'?r.review.length:t==='Completed'?(!r.review.length&&['done','no_record'].includes(r.state)):(r.review.length||!['done','no_record'].includes(r.state))));
 function showReprocess(rows){
  show(`<h2>Reprocess existing conversations</h2>
- <p>Only authenticated final replies after a refusal qualify. Requests with queued mail or other holds stay in review. Open a conversation to read it, then preview again to select it.</p>
- ${rows.map(x=>`<div class="event spread"><label><input type="checkbox" name="settle" value="${esc(x.token)}"> ${esc(x.broker)} · ${esc(outcomeNames[x.kind])}</label>${btn(x.ref,'open',x.ref,'link')}</div>`).join('')||'<p>No eligible follow-ups. Check Sender and outcome under Actions for individual replies.</p>'}
+ <p>This checks final replies after a refusal and same-domain replies with saved DKIM and thread evidence. Older messages without that evidence need individual review. Requests with queued mail or other holds stay in review. Open a conversation to read it, then preview again to select it.</p>
+ ${rows.map(x=>`<div class="event spread"><label><input type="checkbox" name="settle" value="${esc(x.token)}"> ${esc(x.broker)} · ${esc(outcomeNames[x.kind])} · ${x.basis==='corroborated'?'DKIM and thread matched':'Follow-up after refusal'}</label>${btn(x.ref,'open',x.ref,'link')}</div>`).join('')||'<p>No eligible replies. Check Sender and outcome under Actions for individual replies.</p>'}
  ${rows.length?'<p>Selected requests will close. Existing mailbox housekeeping rules will apply. No mail will be sent.</p>'+btn('Apply selected outcomes','reprocessApply','','primary'):''}`)
 }
 function mailbox(){
@@ -925,7 +925,7 @@ function outcomePanel(d,r,blocked){
  ${latest?`<p>Python reads the latest saved reply as <strong>${esc(label)}</strong>${latest.ignored?' · Ignored':''}.</p>
  <small>Sender · ${esc(x.domain||'Unknown')} · Registered email · ${esc(x.registered||'Unknown')}</small>
  <p>Request reference · ${x.reference?'Matches':'Missing or conflicting'}<br>Original subject · ${x.subject?'Matches':'Different or unavailable'}<br>Website or policy domain · ${x.website?'Matches':'No match'}${x.approved?' · Previously approved':''}</p>
- ${a?`<small>In-Reply-To · ${e.thread?'Matches':'No match'}<br>SPF · ${esc(a.spf)} · DKIM · ${esc(a.dkim)} · DMARC · ${esc(a.dmarc)}<br>Aligned authentication · ${e.aligned?'Passed':'Unverified'}</small>`:'<p>Authentication and thread headers were not saved. Verify the sender in Gmail.</p>'}
+ ${a?`<small>In-Reply-To · ${e.thread?'Matches':'No match'}<br>SPF · ${esc(a.spf)} · DKIM · ${esc(a.dkim)} · DMARC · ${e.dmarc_absent?'Not reported':esc(a.dmarc)}<br>DKIM domain · ${e.dkim_domain?esc(e.dkim_domain)+' (matches)':e.dkim_domain===undefined?'Not saved':'Match unconfirmed'}<br>DMARC alignment · ${e.aligned?'Passed':'Unverified'}${latest.corroborated?'<br>Accepted using DKIM and original thread':''}</small>`:'<p>Authentication and thread headers were not saved. Verify the sender in Gmail.</p>'}
  ${latest.verified_alternate?'<p>Alternate sender checks passed. Python applied the outcome.</p>':''}`:'<p>No saved reply. Check Gmail before recording an outcome.</p>'}
  ${!data.preview&&!blocked&&!closed&&r.sent?`
  ${x.canReplay&&(waiting||x.classification!=='received')?`<p>Check the sender and full reply first. Reprocessing applies the Python result above.</p><div class="flex">${action('replay')}${x.remember?action('remember',x.domain):''}</div>`:''}
