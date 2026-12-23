@@ -49,29 +49,64 @@ def plain_result(body):
     return signature(rest)
 
 
-def eligible(s,r,m,info,saved):
+def blockers(s,r,m,info,saved):
     domain=info['domain']
     ev=info['evidence']
-    if (not ev.get('single') or not ev.get('thread') or not info['reference'] or not info['subject']
-            or not (ev.get('aligned') or (ev.get('dkim_fallback') and ev.get('dkim_domain')==domain))
-            or not domain or domain!=info['registered'] or domain in inbound.SHARED_MAIL
-            or not processing.unique(s,r,domain)
-            or domain in {addresses.email_domain(v) for v in person.own_emails(s['profile'])}
-            or any(k!=r['broker'] and addresses.email_domain(v.get('email'))==domain for k,v in s['brokers'].items())
-            or r['state'] not in ('sent','acknowledged') or r.get('via')=='form' or not r.get('sent_at')
-            or r.get('answers') or r.get('late_reply') or r.get('desk_requeue') or r.get('desk_steps')
-            or r.get('desk_resolved') or s.get('gmail_uncertain') or any(x['ref']==r['ref'] for x in s.get('mail',[]))
-            or len(r.get('desk_in',[]))!=1 or not m.get('raw_hash') or m.get('kind')!='unclear'
-            or m.get('candidate')!='unclear' or any(m.get(k) for k in ('html','truncated','robot','step','delivery_notice','ignored','batch_hold'))
-            or processing.step_hint(m) or not m.get('body') or len(m['body'])>4000):
-        return False
-    if saved:
-        if b.review(s,r)!=['unclear'] or m.get('decision',{}).get('result')!='unclear':
-            return False
-    elif b.reasons(s,r):
-        return False
-    words=replies.without_our_words(m['body'],replies.our_letters(s,r))
-    return not replies.left_out(person.for_broker(s['profile'],s['brokers'][r['broker']]),words,r['body'])
+    reasons=[]
+    if not ev.get('single'):
+        reasons.append('Single sender and subject not verified')
+    if not ev.get('thread'):
+        reasons.append('Original message ID missing or unmatched')
+    if not info['reference']:
+        reasons.append('Missing or conflicting request reference')
+    if not info['subject']:
+        reasons.append('Original subject changed or unavailable')
+    if not (ev.get('aligned') or (ev.get('dkim_fallback') and ev.get('dkim_domain')==domain)):
+        reasons.append('Sender authentication not verified')
+    if not domain or domain!=info['registered'] or domain in inbound.SHARED_MAIL:
+        reasons.append('Shared or different sender domain')
+    elif not processing.unique(s,r,domain):
+        reasons.append('No unique open request for this domain')
+    elif any(k!=r['broker'] and addresses.email_domain(v.get('email'))==domain for k,v in s['brokers'].items()):
+        reasons.append('Another directory entry uses this domain')
+    if domain in {addresses.email_domain(v) for v in person.own_emails(s['profile'])}:
+        reasons.append('Sender matches your own domain')
+    if r['state'] not in ('sent','acknowledged') or not r.get('sent_at'):
+        reasons.append('Request state · '+r['state'])
+    if r.get('via')=='form' or r.get('desk_steps') or processing.step_hint(m):
+        reasons.append('Form or verification step')
+    if r.get('answers') or r.get('late_reply') or r.get('desk_requeue') or r.get('desk_resolved'):
+        reasons.append('Earlier action or later reply requires review')
+    if s.get('gmail_uncertain'):
+        reasons.append('Uncertain Gmail delivery')
+    if any(x['ref']==r['ref'] for x in s.get('mail',[])):
+        reasons.append('Mail is queued for this request')
+    if len(r.get('desk_in',[]))!=1:
+        reasons.append('Multiple messages require individual review')
+    if not m.get('raw_hash') or not m.get('body'):
+        reasons.append('Missing original reply or fingerprint')
+    if m.get('kind')!='unclear' or m.get('candidate')!='unclear':
+        reasons.append('Original classification · '+str(m.get('candidate') or m.get('kind') or 'unavailable'))
+    for k,label in [('html','HTML-only reply'),('truncated','Incomplete reply'),('robot','Automated or redirected reply headers'),
+                    ('step','Action requested'),('delivery_notice','Delivery notice'),('ignored','Ignored message'),('batch_hold','Earlier review in this sync')]:
+        if m.get(k):
+            reasons.append(label)
+    if len(m.get('body') or '')>4000:
+        reasons.append('Reply exceeds 4,000 characters')
+    flags=b.review(s,r) if saved else b.reasons(s,r)
+    if flags!=(['unclear'] if saved else []):
+        reasons.append('Review flags · '+(', '.join(flags) or 'review closed'))
+    if saved and m.get('decision',{}).get('result')!='unclear':
+        reasons.append('Missing or different original decision')
+    if not reasons:
+        words=replies.without_our_words(m['body'],replies.our_letters(s,r))
+        if replies.left_out(person.for_broker(s['profile'],s['brokers'][r['broker']]),words,r['body']):
+            reasons.append('Reply covers only some identifiers')
+    return reasons
+
+
+def eligible(s,r,m,info,saved):
+    return not blockers(s,r,m,info,saved)
 
 
 def settle(s,r,saved=False):

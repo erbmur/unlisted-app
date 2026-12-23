@@ -59,11 +59,22 @@ window.addEventListener('load', async () => {
   mailbox();
   let applied=null;
   api=async(path,d)=>{
-    if(d?.op==='reprocessPreview')return {rows:[{ref:'req-12345678',broker:'<Example>',kind:'no_record',token:'sample'}]};
+    if(d?.op==='reprocessPreview')return {reviews:[{ref:'req-22222222',broker:'<Fictional>',python:'unclear',label:'no_record',origin:'edited',reasons:['Original subject changed'],blocked:[]}],rows:[{ref:'req-12345678',broker:'<Example>',kind:'no_record',token:'sample'}]};
+    if(d?.op==='reviewExcerpt')return {ref:d.ref,broker:'Sample',token:'preview',models:['first','second'],excerpt:'<Private>'};
+    if(d?.op==='reviewRun')return {votes:[],reason:'Kept for review',kind:''};
     if(d?.op==='reprocessApply'){applied=d.tokens;return {message:'Updated'}}
     return realReviewApi(path,d)
   };
   await click('[data-c=reprocessPreview]');
+  if(!id('detail').textContent.includes('Original subject changed')||id('detail').querySelector('fictional'))throw Error('Skipped review missing');
+  const reviewCheck=id('detail').querySelector('[name=opine]');
+  if(!reviewCheck||reviewCheck.checked)throw Error('Review preselected');
+  reviewCheck.checked=true;
+  await click('[data-c=opinionPreview]');
+  if(!id('detail').textContent.includes('<Private>')||id('detail').querySelector('private'))throw Error('Missing redacted preview');
+  await click('[data-c=opinionRun]');
+  if(!id('detail').textContent.includes('Kept for review'))throw Error('Missing opinion');
+  await click('#detail [data-c=reprocessPreview]');
   const match=id('detail').querySelector('[name=settle]');
   if(!match||match.checked||id('detail').querySelector('example'))throw Error('Unsafe preview');
   match.checked=true;

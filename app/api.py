@@ -24,7 +24,7 @@ import mode as b, automation, threads
 import alerts
 import housekeeping, correspondence
 import insights, updates, outcomes, processing
-import local_ai, routing
+import local_ai, routing, reviews
 snapshot=b.summary
 
 
@@ -153,6 +153,7 @@ def action(d):
     if op in ('routeSave','aiRemove'): return routing.modify(d)
     if op in ("aiAdd","aiCheckSaved","aiModels","aiTest","aiSave","aiOff"): return local_ai.configure(d)
     if op=="editRewrite": return editor.rewrite(d,lock)
+    if op=="reviewRun": return reviews.run(d,lock)
     if op=="aiAnalyse": return local_ai.analyse(d,lock)
     if op in ('pause','stop'):
         if op=='stop': (b.CONTROL/'master-paused').touch()
@@ -183,7 +184,7 @@ def action(d):
             ensure(not locked(),'Reprocessing is locked in preview.')
             rows=outcomes.candidates(s)
             if op=='reprocessPreview':
-                return dict(rows=rows)
+                return reviews.preview(s,rows)
             ensure(not (b.CONTROL/'run').exists(),'Wait for the dispatch to finish.')
             tokens=d.get('tokens')
             ensure(isinstance(tokens,list) and 0<len(tokens)<=100 and all(isinstance(x,str) for x in tokens),
@@ -346,6 +347,15 @@ def action(d):
             r=s['requests'][ref]
             broker=s['brokers'][r['broker']]
             queue=[m for m in records.unsent(s) if m['ref']==ref]
+            if op=='reviewExcerpt':
+                with local_ai.guard():
+                    return reviews.snapshot(s,ref)
+            if op in ('closeLabel','closeOpinion'):
+                ensure(not locked(),'Outcome changes are locked in preview.')
+                with local_ai.guard():
+                    result=reviews.close(s,r,queue,d)
+                    storage.save(s)
+                    return result
             if op in ('aiKeep','aiDiscard'):
                 ensure(not any(m['label']=='ai-reply' for m in queue),'Cancel the queued reply in Outbox before editing.')
                 if op=='aiKeep':
@@ -374,7 +384,7 @@ def action(d):
                 return dict(message=message)
             if op=='detail':
                 info=outcomes.inspect(s,r)
-                return dict(aiFinal=r.get('desk_final_ai',{}).get('reason') if r.get('state') in outcomes.FINAL else None,aiReceipt=bool(r.get('desk_receipt_ai') and r['desk_receipt_ai']==local_ai.source(r)),holds=b.reasons(s,r),aiTask=routing.detect(local_ai.preview(s,r)),versions=r.get("reply_versions",[]),contact=contacts.view(broker),suggestedContact=contacts.suggestion(s,r,local_ai.current(local_ai.results(),ref,r)),steps=r.get('desk_steps',{}),ticket=r.get('their_ref'),held=bool(b.reasons(s,r)),senderCheck=info,check=b.digest(info),analysis=display_analysis(local_ai.results(),ref,r),excerpt=local_ai.preview(s,r) if local_ai.config() else '',suggestion=r.get('desk_suggestion'),stale=r.get('desk_suggestion',{}).get('source')!=local_ai.source(r),revision=threads.revision(r,queue),notes=r.get('desk_notes',[]),
+                return dict(opinion=reviews.current(reviews.opinions(),r),aiFinal=r.get('desk_final_ai',{}).get('reason') if r.get('state') in outcomes.FINAL else None,aiReceipt=bool(r.get('desk_receipt_ai') and r['desk_receipt_ai']==local_ai.source(r)),holds=b.reasons(s,r),aiTask=routing.detect(local_ai.preview(s,r)),versions=r.get("reply_versions",[]),contact=contacts.view(broker),suggestedContact=contacts.suggestion(s,r,local_ai.current(local_ai.results(),ref,r)),steps=r.get('desk_steps',{}),ticket=r.get('their_ref'),held=bool(b.reasons(s,r)),senderCheck=info,check=b.digest(info),analysis=display_analysis(local_ai.results(),ref,r),excerpt=local_ai.preview(s,r) if local_ai.config() else '',suggestion=r.get('desk_suggestion'),stale=r.get('desk_suggestion',{}).get('source')!=local_ai.source(r),revision=threads.revision(r,queue),notes=r.get('desk_notes',[]),
                             review=b.review(s,r),state=r['state'],history=r.get('log',[]),
                             resolved=bool(b.reasons(s,r) and not b.review(s,r)),subject=r.get('subject'),body=r.get('body'),sent=r.get('desk_out',[]),
                             incoming=r.get('desk_in',[]),url=addresses.form_url(broker),to=broker.get('email'),

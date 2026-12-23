@@ -335,13 +335,13 @@ with tempfile.TemporaryDirectory() as temp, patch.dict(os.environ,FDB_HOME=temp,
     with patch.object(updates.httpx,'get') as get:
         updates.daily()
         get.assert_not_called()
-        get.return_value.json.return_value=dict(tag_name='v0.22.0')
+        get.return_value.json.return_value=dict(tag_name='v0.23.0')
         api.action(dict(op='watchRelease',ref='on'))
         updates.daily()
         updates.daily()
         get.assert_called_once()
         assert get.call_args.args==(updates.SOURCE,) and updates.status()['available']
-        get.return_value.json.return_value=dict(tag_name='v0.21.0')
+        get.return_value.json.return_value=dict(tag_name='v0.22.0')
         op('checkRelease')
         assert not updates.status()['available']
         get.side_effect=updates.httpx.ConnectError('offline')
@@ -572,6 +572,60 @@ with tempfile.TemporaryDirectory() as temp, patch.dict(os.environ,FDB_HOME=temp,
             jobs.processing.consume()
             jobs.processing.consume()
             return storage.load()['requests'][ref]['state'],stub.call_count
+    # v0.22 · edited labels and historical original-only opinions
+    import reviews
+    def rejected22(name,**kw):
+        try: op(name,**kw)
+        except ValueError: return
+        raise AssertionError(name+' should have failed')
+    def label22():
+        (b.CONTROL/'analysis.json').unlink(missing_ok=True)
+        (b.CONTROL/'opinions.json').unlink(missing_ok=True)
+        row=staff(aligned,text=claim21)
+        label=local_ai.save_result(ref,row,local_ai.config(),dict(category='no_record',summary='Edited text',
+            confidence='medium',next_step='Check',reply=''),'edited',None)
+        op('aiAccept',id=label['id'])
+        detail=op('detail')
+        assert detail['state']=='sent' and detail['analysis']['status']=='accepted'
+        return dict(id=detail['analysis']['id'],kind='no_record',confirmed=True,revision=detail['revision'])
+    def model22(profile,messages,schema,tokens,root):
+        assert messages[1]['content']==claim21 and 'Edited text' not in str(messages)
+        return dict(message=dict(content=json.dumps(dict(category='no_record',confidence='high',evidence=claim21))))
+    action22=label22()
+    rejected22('closeLabel',**dict(action22,confirmed=False))
+    rejected22('closeLabel',**dict(action22,kind='done'))
+    rejected22('closeLabel',**dict(action22,id='old'))
+    op('closeLabel',**action22)
+    assert op('detail')['state']=='no_record'
+    rejected22('closeLabel',**action22)
+    action22=label22()
+    pending22=op('reprocessPreview')
+    assert not pending22['rows'] and pending22['reviews'][0]['reasons'] and not pending22['reviews'][0]['blocked']
+    snapshot22=op('reviewExcerpt')
+    assert snapshot22['excerpt']==claim21
+    with patch.object(local_ai,'completion',side_effect=model22) as ask22:
+        result22=op('reviewRun',token=snapshot22['token'])
+        assert ask22.call_count==2 and result22['kind']=='no_record'
+        rejected22('reviewRun',token=snapshot22['token'])
+    assert op('detail')['analysis']['id']==action22['id'] and op('detail')['state']=='sent'
+    assert op('detail')['opinion']==result22
+    op('closeOpinion',**dict(action22,id=result22['id']))
+    assert op('detail')['state']=='no_record'
+    action22=label22()
+    snapshot22=op('reviewExcerpt')
+    def change22(*args):
+        op('note',revision=revision(),text='Changed')
+        return model22(*args)
+    with patch.object(local_ai,'completion',side_effect=change22) as ask22:
+        rejected22('reviewRun',token=snapshot22['token'])
+        assert ask22.call_count==1
+    rejected22('closeLabel',**action22)
+    staff('',text=claim21)
+    assert any('authentication' in x for x in op('reprocessPreview')['reviews'][0]['reasons'])
+    rejected22('reviewExcerpt')
+    (b.CONTROL/'analysis.json').unlink(missing_ok=True)
+    (b.CONTROL/'opinions.json').unlink(missing_ok=True)
+    print('PASS historical review reasons, edited labels, independent original-only verification, explicit confirmation and stale protection')
     assert evaluate21()==('no_record',2)
     assert op('detail')['analysis']['settled'] and op('detail')['aiFinal']
     assert evaluate21(confidence='high')==('no_record',1)

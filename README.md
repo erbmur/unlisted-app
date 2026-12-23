@@ -13,7 +13,7 @@ Track personal data removal requests from one private dashboard. Preview the let
 
 **Finding your way around Unlisted** · Open a request to see its conversation. Use **Actions** for verification, forms, outcomes and contact changes. **Notes & history** keeps your private record. **Outbox** separates the current queue, AI replies and tomorrow’s forecast. On a phone, use **Menu** to change pages. Switching tabs within a page keeps your edits until you save, refresh or leave the page.
 
-Try it offline by downloading [Unlisted-Demo.html](https://github.com/erbmur/unlisted-app/releases/download/v0.21.0/Unlisted-Demo.html) and opening it in a browser. The demo uses fictional records and disables changes.
+Try it offline by downloading [Unlisted-Demo.html](https://github.com/erbmur/unlisted-app/releases/download/v0.22.0/Unlisted-Demo.html) and opening it in a browser. The demo uses fictional records and disables changes.
 
 ## What it does
 
@@ -24,6 +24,14 @@ Try it offline by downloading [Unlisted-Demo.html](https://github.com/erbmur/unl
 - Optionally connect a trusted read-only MCP client. No AI model or external scheduler is required.
 
 **Before sending** consider whether the recipient is likely to hold your data. A directory entry does not establish that a broker has a record about you. Sending a letter discloses the information you include and the sending address. Check suggested classifications against Gmail. An advertising opt-out alone does not establish erasure.
+
+## Reviewing saved replies in v0.22
+
+**Accept label only** organises the inbox and leaves the request open. For a suggested or previously accepted final label on an unclear reply, compare the original sender and full reply with your request. **Accept and close** is a manual decision, including for edited analyses. Check the named outcome before confirming. Closure stops reminders and makes the request subject to your mailbox housekeeping rules. Use **Actions** for conflicting evidence or outstanding tasks.
+
+**Review → Reprocess existing conversations** lists outstanding reviews, the Python result, available AI labels and reasons a message was skipped. Applying selected outcomes runs locally. **Reanalyse outstanding reviews** lets you select up to 20 eligible saved originals. **Request second opinion** opens the same check for one conversation. Configure different Inbox classification and Independent verifier models under AI routing. Selecting a verifier also enables the automatic policy below if Automatic and Autonomous are both on. Use Assisted mode for manual checks only.
+
+Check the redacted excerpts and model destinations before running. Each model receives the same excerpt without previous opinions, edits or pasted text. Redaction may miss personal details. Local-only inbox restrictions apply and there is no fallback. Closing the dialogue stops subsequent requests in a batch after the current item. The latest independent result per request is stored separately in control/opinions.json, which may contain private quotes. The check never sends mail or closes a case. Open the request to confirm an agreed outcome. Conflicts, missing evidence or uncertain delivery require individual review.
 
 ## Evidence checks in v0.21
 
@@ -115,7 +123,7 @@ Check for personal details before generating and review the result before using 
 Existing connections start in **Manual**. Choose an inbox mode in **Settings → AI provider**. Save with **Verify and enable**.
 
 - **Manual** sends only excerpts you review and submit. Open any older request to analyse its latest reply again. Paste the body again if it was never stored.
-- **Assisted** lets the mail worker send the newest ambiguous matched reply per request to the configured provider after sync, without preview. The worker needs network access to that provider. Choose **Accept label** or **Dismiss** in the conversation.
+- **Assisted** lets the mail worker send the newest ambiguous matched reply per request to the configured provider after sync, without preview. The worker needs network access to that provider. Choose **Accept label only** or **Dismiss** in the conversation.
 - **Automatic** also applies acknowledgement and progress labels when the model reports high confidence and proposes no reply. Optional final outcome checks use their own rules above. Other labels require review. Confidence is a model estimate and can be wrong.
 
 Background modes apply to new mail only. Saving AI settings cancels pending work. Stop automation to suspend background analysis. Pausing sending alone leaves it running. A call already sent cannot be recalled. Refresh Inbox to filter suggested, applied or failed analyses. Retry failures manually. Optional analysis notifications send a count via the configured notification service.
@@ -184,7 +192,7 @@ Use an x86-64 Linux host with rootful Docker, Compose v2, Bash, curl and OpenSSL
 
 ```bash
 mkdir unlisted-service && cd unlisted-service
-release=https://github.com/erbmur/unlisted-app/releases/download/v0.21.0
+release=https://github.com/erbmur/unlisted-app/releases/download/v0.22.0
 curl -fsSLO "$release/compose.registry.yaml"
 curl -fsSLO "$release/install.sh"
 less install.sh
@@ -208,7 +216,7 @@ Back up your deployment first, pause sending and let current jobs finish. Keep t
 
 If switching from a v0.3.0 source build, download the new compose.registry.yaml asset into your existing deployment folder. Use `docker compose -f compose.registry.yaml --profile mail` in place of `docker compose --profile mail` below. Keep using that file for future operations. Check your port binding and any local customisations first.
 
-Set UNLISTED_VERSION in the deployment .env to the desired compatible tag, for example 0.21.0. Run as your Docker administrator.
+Set UNLISTED_VERSION in the deployment .env to the desired compatible tag, for example 0.22.0. Run as your Docker administrator.
 
 ```bash
 docker compose --profile mail pull

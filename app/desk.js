@@ -306,8 +306,12 @@ function interpretation(a,ref){
  if(!a)return '';
  if(a.status==='failed')return '<p>Background analysis failed. Check the AI connection and retry manually.</p>';
  const receipt=['acknowledgement','processing'].includes(a.category)&&data.items.find(row=>row.ref===ref)?.state==='sent'&&!data.preview;
- const actions=a.settled?'':(receipt?btn('Verify and acknowledge','aiReceipt',ref,'primary'):'')+(a.status==='dismissed'?btn('Accept label','aiAccept',ref):
-   (a.status==='suggested'?btn('Accept label','aiAccept',ref,'primary'):'')+btn('Dismiss','aiDismiss',ref));
+ const row=data.items.find(x=>x.ref===ref);
+ const finalKind=({no_record:'no_record',deletion_claim:'done'})[a.category];
+ const available=!data.preview&&!sample&&!a.settled&&row?.review?.length===1&&row.review[0]==='unclear'&&['sent','acknowledged'].includes(row.state);
+ const finalActions=available&&finalKind&&a.status!=='dismissed'?closeChoice('closeLabel',a.id,finalKind,ref):'';
+ const actions=a.settled?'':(receipt?btn('Verify and acknowledge','aiReceipt',ref,'primary'):'')+(a.status==='dismissed'?btn('Accept label only','aiAccept',ref):
+   (a.status==='suggested'?btn('Accept label only','aiAccept',ref,'primary'):'')+btn('Dismiss','aiDismiss',ref));
  return `<div class="guidance" data-analysis="${esc(a.id)}">
  <b>${sample?'Fictional example':'AI'} · ${esc(aiName(a.category))}</b>
  <small>${esc(a.confidence)} confidence (model estimate) · ${esc(a.status)} · ${esc(a.origin)} · ${esc(routeBadge(a.route)||a.model)} ${esc(stamp(a.date))}</small>
@@ -319,7 +323,9 @@ function interpretation(a,ref){
  <details ${a.status==='dismissed'?'':'open'}><summary>Model interpretation</summary>
  <p>${aiFormat(a.summary)}</p><b>Suggested next step</b><p>${aiFormat(a.next_step)}</p>
  <p>Verify the original and sender. A label alone does not confirm deletion. Check the request status above.</p>
- ${sample?'':'<div class="flex">'+actions+'</div>'}
+ ${a.status==='accepted'?'<p>Inbox label accepted. This did not change the request outcome.</p>':''}
+ ${finalActions?'<p>Check the full original first. Accepting a label alone keeps this request open.</p>':''}
+ ${sample?'':'<div class="flex">'+finalActions+(available?btn('Request second opinion','opinionPreview',ref):'')+actions+'</div>'}
  ${a.reply.trim()?`<label>Suggested reply<textarea id="aiDraft" maxlength="3000" rows="5">${esc(a.reply)}</textarea></label>
  <p>Check the Outbox for duplicates. Saving keeps your edit in local backups. Outbox has separate sending approvals.</p>
  ${sample||!data.ai?.model?'':btn('Save local draft','aiKeep',ref)}`:'<p>No reply suggested.</p>'}
@@ -327,7 +333,8 @@ function interpretation(a,ref){
 }
 function aiPanel(d,ref){
  const saved=d.suggestion,c=data.ai;
- let panel=saved?`<div class="guidance"><b>Saved local draft · ${esc(stamp(saved.date))}</b>
+ let panel=opinionPanel(d.opinion,ref,!data.preview&&d.review?.includes('unclear')&&['sent','acknowledged'].includes(d.state));
+ panel+=saved?`<div class="guidance"><b>Saved local draft · ${esc(stamp(saved.date))}</b>
  <p>${d.stale?'New mail arrived. Review this older draft before using it.':'Check Outbox for eligibility and approval status.'}</p>
  <textarea id="approvedText" readonly rows="6" aria-label="Saved reply">${esc(saved.text)}</textarea>
  <div class="flex actions">${btn('Select text','aiSelect')}${btn('Discard draft','aiDiscard',ref)}</div></div>`:'';
@@ -430,7 +437,7 @@ function downloadCSV(){
  link.download='unlisted-'+data.analytics.today+'.csv';link.click();setTimeout(()=>URL.revokeObjectURL(link.href),30000)
 }
 function releases(){
- const u=data.updates||{current:'0.21.0'};
+ const u=data.updates||{current:'0.22.0'};
  return `<div class="card"><div class="spread"><h2>Software updates</h2><span class="pill">Installed v${esc(u.current)}</span></div>
  <p>${u.failed?'Check failed. Try again later. ':''}${u.available?'Update available · v'+esc(u.latest):u.latest&&!u.failed?'Up to date':!u.checked?'No checks yet':''} ${u.checked?' · '+esc(stamp(u.checked)):''}</p>
  <div class="flex">${btn('Check now','checkRelease')}${btn(u.automatic?'Disable daily checks':'Enable daily checks','watchRelease',u.automatic?'off':'on')}<a style="color:var(--accent)" href="https://github.com/erbmur/unlisted-app/releases/latest" target="_blank" rel="noreferrer">View release ↗</a></div>
@@ -475,7 +482,7 @@ function settings(){
  ${data.preview?field('password','App password (leave blank to retest)','','password','autocomplete="new-password"')+'<p>Uses SMTP and IMAP login only. Stores the key on this host after success. Use HTTPS or an SSH tunnel.</p><button>Test and save</button>':btn('Check inbox','sync')}</form></div></div>
  `;
  const system=`<div class="pair"><div class="card"><h2>Snapshots</h2><p>Local records, including correspondence. Credentials are separate.</p>${btn('Create snapshot','backup')}${data.backups.map(x=>`<div class="event spread"><small>${esc(x)}</small>${data.preview?btn('Restore','restore',x):''}</div>`).join('')}</div>
- <div class="card"><h2>System</h2><p>Unlisted 0.21.0 · Read-only MCP and report key</p><code>SHA-256 · ${esc(data.fingerprint)}</code><div class="flex actions">${btn('Rotate key','rotate')}${btn('Refresh directory','refresh')}</div><p>Refreshing the registry may change brokers and draft recipients.</p></div></div>
+ <div class="card"><h2>System</h2><p>Unlisted 0.22.0 · Read-only MCP and report key</p><code>SHA-256 · ${esc(data.fingerprint)}</code><div class="flex actions">${btn('Rotate key','rotate')}${btn('Refresh directory','refresh')}</div><p>Refreshing the registry may change brokers and draft recipients.</p></div></div>
  <div class="card"><h2>Mailbox jobs</h2>${data.jobs.length?data.jobs.map(x=>'<details><summary>'+esc(stamp(x.started)+' • '+x.stage)+'</summary><pre>'+esc(JSON.stringify(x,null,2))+'</pre></details>').join(''):'No jobs recorded in this instance.'}</div>`;
  return panelSet('Settings',[
   ['profile','Profile & Gmail',profile+account],
@@ -594,11 +601,54 @@ function advice(r){
 }
 let inboxTab='Active';
 const inTab=(r,t)=>r.thread.count&&(t==='All'||(t==='Action required'?r.review.length:t==='Completed'?(!r.review.length&&['done','no_record'].includes(r.state)):(r.review.length||!['done','no_record'].includes(r.state))));
-function showReprocess(rows){
- show(`<h2>Reprocess existing conversations</h2>
- <p>This checks explicit no-record statements, final replies after a refusal and same-domain replies with saved DKIM and thread evidence. Older messages without that evidence need individual review. Requests with queued mail or other holds stay in review. Open a conversation to read it, then preview again to select it.</p>
- ${rows.map(x=>`<div class="event spread"><label><input type="checkbox" name="settle" value="${esc(x.token)}"> ${esc(x.broker)} · ${esc(outcomeNames[x.kind])} · ${x.basis==='explicit'?'Explicit no-record statement':x.basis==='corroborated'?'DKIM and thread matched':'Follow-up after refusal'}</label>${btn(x.ref,'open',x.ref,'link')}</div>`).join('')||'<p>No eligible replies. Check Sender and outcome under Actions for individual replies.</p>'}
- ${rows.length?'<p>Selected requests will close. Existing mailbox housekeeping rules will apply. No mail will be sent.</p>'+btn('Apply selected outcomes','reprocessApply','','primary'):''}`)
+function opinionPanel(x,ref,canClose){
+ if(!x)return '';
+ return `<div class="guidance"><b>Independent review · original reply</b>
+ ${x.votes.map(v=>`<p>${esc(v.model)} · ${esc(aiName(v.category))} · ${esc(v.confidence)}</p><small>${v.matched?esc(v.evidence):'No matching quote'}</small>`).join('')}
+ <p>${esc(x.reason)}</p>${x.kind&&canClose?closeChoice('closeOpinion',x.id,x.kind,ref):''}</div>`
+}
+function closeChoice(op,key,kind,ref){
+ return `<span data-kind="${esc(kind)}" data-key="${esc(key)}">${btn('Accept and close — '+outcomeNames[kind],op,ref,'primary')}</span>`
+}
+function showReprocess({rows,reviews=[]},focusAI=false){
+ const list=reviews.filter(x=>!x.blocked.length);
+ show(`<h2>${focusAI?'Reanalyse outstanding reviews':'Reprocess existing conversations'}</h2>
+ <p>${reviews.length} outstanding · ${rows.length} eligible for Python · ${list.length} eligible for independent review</p>
+ <p>Python uses saved evidence locally. Select outcomes to close or choose replies for a separate AI check. Nothing is selected by default.</p>
+ ${rows.length?'<h3>Ready for your confirmation</h3>':''}
+ ${rows.map(x=>`<div class="event spread"><label><input type="checkbox" name="settle" value="${esc(x.token)}"> ${esc(x.broker)} · ${esc(outcomeNames[x.kind])} · ${x.basis==='explicit'?'Explicit no-record statement':x.basis==='corroborated'?'DKIM and thread matched':'Follow-up after refusal'}</label>${btn(x.ref,'open',x.ref,'link')}</div>`).join('')}
+ ${rows.length?'<p>Existing mailbox housekeeping applies to closed requests. No mail will be sent.</p>'+btn('Apply selected outcomes','reprocessApply','','primary'):'<p>No Python outcomes ready to apply.</p>'}
+ <h3>Outstanding reviews</h3>
+ ${list.length?'<p>Tick up to 20 replies below. Preview the redacted text and both destinations before sending it to your models.</p>':''}
+ ${reviews.map(x=>`<div class="event"><div class="spread"><b>${esc(x.broker)}</b>${btn(x.ref,'open',x.ref,'link')}</div>
+ <p>Python · ${esc(outcomeNames[x.python]||x.python)}${x.label?' · AI · '+esc(aiName(x.label))+' ('+esc(x.origin)+')':''}</p>
+ <p>${x.reasons.length?esc(x.reasons.join(' · ')):'Eligible for local confirmation above.'}</p>
+ ${x.opinion?'<p>Independent review · '+esc(x.opinion.reason)+'</p>':''}
+ ${x.blocked.length?'<small>AI check unavailable · '+esc(x.blocked.filter(t=>!x.reasons.includes(t)).join(' · ')||'See reasons above')+'</small>':'<label><input type="checkbox" name="opine" value="'+esc(x.ref)+'"> Include in independent review</label>'}</div>`).join('')||'<p>No outstanding reviews.</p>'}
+ ${list.length?btn('Preview selected replies','opinionPreview','','primary'):''}`)
+}
+async function previewOpinions(refs){
+ if(!refs.length||refs.length>20)throw Error('Select between 1 and 20 replies.');
+ const rows=[];
+ for(const ref of refs)rows.push(await api('/api/action',{op:'reviewExcerpt',ref}));
+ show(`<h2>Independent review</h2><p>Both models receive the same excerpt from the saved original. Edits and pasted text are excluded. Redaction can miss private information. Check each excerpt before continuing.</p>
+ ${rows.map(x=>`<div class="event" data-review="${esc(x.ref)}" data-token="${esc(x.token)}"><b>${esc(x.broker)}</b><p>${x.models.map(esc).join('<br>')}</p><pre>${esc(x.excerpt)}</pre><div role="status"></div></div>`).join('')}
+ <p>Replaces prior independent opinions. Existing labels stay unchanged. No closure or email.</p>
+ ${btn('Run independent review','opinionRun','','primary')} ${btn('Cancel','reprocessPreview')}`)
+}
+async function runOpinions(button){
+ button.disabled=true;
+ const modal=id('modal');
+ for(const row of id('detail').querySelectorAll('[data-review]')){
+  if(!modal.open||!row.isConnected)break;
+  const ref=row.dataset.review,output=row.querySelector('[role=status]');
+  output.textContent='Checking the original reply…';
+  try{
+   const result=await api('/api/action',{op:'reviewRun',ref,token:row.dataset.token});
+   output.innerHTML=opinionPanel(result,ref,false)+btn('Open request','open',ref)
+  }catch(e){output.textContent=e.message}
+ }
+ if(button.isConnected){button.textContent='Review finished';button.nextElementSibling.textContent='Back to reviews'}
 }
 function mailbox(){
  const inbox=section==='Inbox';
@@ -606,7 +656,7 @@ function mailbox(){
  const label=inbox?'Matched conversations':'Manual reviews';
  const help=inbox?'Up to ten incoming messages per request. Read status is local to Unlisted. Dates show when messages were saved.':'Open a request to check the evidence and add a private note. Clearing a review does not close a request.';
  id('content').innerHTML='<div class="card table mail"><div class="spread"><div><h2>'+label+'</h2><p>'+help+'</p></div>'+
- (!data.preview?'<div class="flex">'+btn('Reprocess existing conversations','reprocessPreview')+(inbox?btn('Sync inbox','sync','','primary'):'')+'</div>':'')+'</div>'+
+ (!data.preview?'<div class="flex">'+btn('Reprocess existing conversations','reprocessPreview')+btn('Reanalyse outstanding reviews','reviewAI')+(inbox?btn('Sync inbox','sync','','primary'):'')+'</div>':'')+'</div>'+
  (inbox?'<div class="flex buckets">'+['Active','Action required','Completed','All'].map(t=>btn(t+' · '+data.items.filter(r=>inTab(r,t)).length,'bucket',t,t===inboxTab?'primary':'')).join('')+'</div>':'')+'<div class="spread"><input type="search" id="search" aria-label="Search conversations" placeholder="Broker, reference, sender or subject" value="'+esc(query)+'"><select id="filter" aria-label="Filter conversations">'+choices.map(x=>'<option '+(x===filter?'selected':'')+'>'+esc(x)+'</option>').join('')+'</select></div><div id="list"></div></div>';
  id('search').oninput=e=>{query=e.target.value;page=0;mailRows()};
  id('filter').onchange=e=>{filter=e.target.value;page=0;mailRows()};
@@ -765,7 +815,14 @@ document.addEventListener('click',e=>{
    if(!confirm(c==='replyCancel'?'Cancel this queued reply?':'Approve '+tokens.length+' exact replies to the displayed recipients for dispatch after the delay?'))return;
    return change(c,{tokens})
  }
- if(c==='reprocessPreview')return showReprocess((await api('/api/action',{op:c})).rows);
+ if(c==='reprocessPreview'||c==='reviewAI')return showReprocess(await api('/api/action',{op:'reprocessPreview'}),c==='reviewAI');
+ if(c==='opinionPreview')return previewOpinions(v?[v]:Array.from(id('detail').querySelectorAll('[name=opine]:checked'),x=>x.value));
+ if(c==='opinionRun')return runOpinions(a);
+ if(c==='closeLabel'||c==='closeOpinion'){
+  const {kind,key}=a.closest('[data-kind]').dataset;
+  if(!confirm('Have you checked the sender and original reply for '+v+'? This is a manual decision, including when the AI used edited text. Close as “'+outcomeNames[kind]+'”? Reminders stop and existing mailbox housekeeping applies. No email will be sent.'))return;
+  return change(c,{ref:v,id:key,kind,confirmed:true,revision:openedRevision})
+ }
  if(c==='reprocessApply'){
   const tokens=Array.from(id('detail').querySelectorAll('[name=settle]:checked'),x=>x.value);
   if(!tokens.length||tokens.length>100)throw Error('Select between 1 and 100 outcomes.');
@@ -821,7 +878,7 @@ document.addEventListener('click',e=>{
  }
  if(c==='aiAccept'||c==='aiDismiss'){
   await api('/api/action',{op:c,ref:v,id:a.closest('[data-analysis]').dataset.analysis});
-  await refresh();return openRow(v)
+  await refresh();await openRow(v);note(c==='aiAccept'?'Label accepted. Request unchanged.':'Label dismissed. Request unchanged.');return
  }
  if(c==='aiSelect'){id('approvedText').select();return}
  if(c==='aiKeep'||c==='aiDiscard'){
