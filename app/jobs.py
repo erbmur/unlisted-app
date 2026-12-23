@@ -40,6 +40,11 @@ def run(s,key,minute,live,manual=None):
         if kind=='moved' or (kind!='bounced' and contacts.candidate(words)):
             return dict(ref=ref,broker=state['brokers'][row['broker']]['name'],kind='redirect',answer=None,
                         meaning='Verify the suggested address before resending')
+        if (kind=='click_link' and processing.level(state)!='manual'
+                and outcomes.link_context.read(dict(kind=kind,body=text))):
+            # Defer link decisions until the complete message and sender evidence are available.
+            return dict(ref=ref,broker=state['brokers'][row['broker']]['name'],kind=kind,answer=None,
+                        meaning='Check whether action is required',candidate=kind)
         if kind=='bounced':
             return upstream(state,ref,text)
         if (processing.level(state)=='manual' or kind in outcomes.CLEAR+('unclear',)):
@@ -89,6 +94,8 @@ def run(s,key,minute,live,manual=None):
                 else:
                     outcomes.process(s,r,entry,result)
                 entry['decision']=processing.explain(s,r,entry,original_kind,previous.get(r['ref']))
+                if entry.get('link_conflict') and entry.get('processing')=='autonomous':
+                    local_ai.mark(entry)
                 if entry['kind']=='redirect' or (entry['kind']=='refused' and local_ai.config().get('routes')):
                     local_ai.mark(entry)
                 if entry['kind'] in ('unclear','unconfirmed','stranger','unknown'):

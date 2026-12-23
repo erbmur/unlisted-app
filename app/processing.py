@@ -196,7 +196,13 @@ def explain(s,r,entry,original,prior):
     registered=addresses.email_domain(s['brokers'][r['broker']].get('email'))
     refs=set(re.findall(r'req-[a-f0-9]{8}',(entry['subject']+' '+entry['body']).lower()))
     trust='High' if ev.get('aligned') and ev.get('single') else 'Unverified'
-    if entry.get('corroborated'):
+    if entry.get('link_reason'):
+        why=entry['link_reason']
+        if entry.get('link_result') and entry.get('corroborated'):
+            trust='Corroborated'
+        if kind=='click_link' and not entry.get('step'):
+            why+=' Check processing mode, sender evidence and holds.'
+    elif entry.get('corroborated'):
         trust='Corroborated'
         why='DKIM matched the unique broker domain, original message ID, subject and reference. No DMARC verdict was available.'
     elif entry.get('explicit'):

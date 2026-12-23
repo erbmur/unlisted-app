@@ -335,13 +335,13 @@ with tempfile.TemporaryDirectory() as temp, patch.dict(os.environ,FDB_HOME=temp,
     with patch.object(updates.httpx,'get') as get:
         updates.daily()
         get.assert_not_called()
-        get.return_value.json.return_value=dict(tag_name='v0.23.0')
+        get.return_value.json.return_value=dict(tag_name='v0.24.0')
         api.action(dict(op='watchRelease',ref='on'))
         updates.daily()
         updates.daily()
         get.assert_called_once()
         assert get.call_args.args==(updates.SOURCE,) and updates.status()['available']
-        get.return_value.json.return_value=dict(tag_name='v0.22.0')
+        get.return_value.json.return_value=dict(tag_name='v0.23.0')
         op('checkRelease')
         assert not updates.status()['available']
         get.side_effect=updates.httpx.ConnectError('offline')
@@ -572,6 +572,57 @@ with tempfile.TemporaryDirectory() as temp, patch.dict(os.environ,FDB_HOME=temp,
             jobs.processing.consume()
             jobs.processing.consume()
             return storage.load()['requests'][ref]['state'],stub.call_count
+    # v0.23 · final answer with a separate optional search
+    none23='No records matching your request exist in our database.'
+    work23=('Hello,\nWe have received your request regarding Fictional Person. '+none23+' '
+            'No records matching your request have been collected, shared, sold or otherwise processed by our system. '
+            'No records matching your request will be processed by our system in the future. '
+            'Our system only processes company/work emails and the names associated with those emails. '
+            'We do not process any other type of personal information including personal emails, home addresses, birthdays, etc... '
+            'This is fully compliant with the CCPA Act of 2018 and other state and federal statutes.\n\n'
+            'If you wish to provide a company/work email and company name combination 1) respond to this email or 2) use the link below, '
+            'we will acknowledge your request and complete our response within 45 days of receipt. '
+            'If we cannot complete the response within 45 days, we will notify you during that period. '
+            'Otherwise please consider this matter closed.\nhttps://broker.example/search')
+    row23=staff(aligned,text=work23)
+    assert row23['state']=='no_record',row23['desk_in'][-1]
+    assert row23['desk_in'][-1]['decision']['result']=='no_record'
+    assert staff(aligned,text=none23+' Use the link below for more information.')['state']=='no_record'
+    survey23=' You may use the link below to complete our feedback survey.'
+    assert staff(aligned,text='We have deleted all your personal data.'+survey23)['state']=='done'
+    for bad in (work23+'\nYou must verify your email.',none23+' Use the link below to confirm your identity.',
+                'We opted you out.'+survey23,work23+'\nWe still hold some data.', '> '+work23):
+        assert staff(aligned,text=bad)['state']=='sent' and not op('reprocessPreview')['rows']
+    for opts in (dict(auth=''),dict(auth=aligned,parent='<other@example.org>')):
+        assert staff(text=work23,**opts)['state']=='sent' and not op('reprocessPreview')['rows']
+    staff(aligned,text=work23,state=dict(staff_base,desk_processing='assisted'))
+    saved23=storage.load()
+    entry23=saved23['requests'][ref]['desk_in'][-1]
+    entry23.pop('candidate',None)
+    entry23['step']='verified'
+    saved23['requests'][ref]['log'].append('2026-01-01  Reply: click_link.')
+    saved23['requests'][ref]['manual_flags'].append('unconfirmed')
+    storage.save(saved23)
+    assert not op('reprocessPreview')['rows']
+    saved23['requests'][ref]['manual_flags'].remove('unconfirmed')
+    storage.save(saved23)
+    rows23=op('reprocessPreview')['rows']
+    assert rows23 and rows23[0]['basis']=='link',op('reprocessPreview')
+    op('reprocessApply',tokens=[rows23[0]['token']])
+    assert op('detail')['state']=='no_record' and not op('reprocessPreview')['rows']
+    print('PASS optional search, policy link, survey, required steps and saved link review')
+    action23='Use the link below for next steps.'
+    vote23=dict(category='no_record',confidence='high',action='optional',evidence=action23)
+    with patch.object(local_ai,'completion',return_value=dict(message=dict(content=json.dumps(vote23)))) as models23:
+        staff(aligned,text=none23+' Use the link below to verify your email.')
+        assert not local_ai.tick() and not models23.called
+        staff(aligned,text=none23+' '+action23)
+        assert local_ai.tick(),op('reprocessPreview')
+        assert models23.call_count==2 and not local_ai.tick()
+        checked23=op('detail')['opinion']
+        assert not checked23['kind'] and all(v['matched'] for v in checked23['votes'])
+        assert op('detail')['state']=='sent' and not op('reprocessPreview')['rows']
+    print('PASS ambiguous link, two independent opinions, no closure or repeat check')
     # v0.22 · edited labels and historical original-only opinions
     import reviews
     def rejected22(name,**kw):

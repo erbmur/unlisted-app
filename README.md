@@ -13,7 +13,7 @@ Track personal data removal requests from one private dashboard. Preview the let
 
 **Finding your way around Unlisted** · Open a request to see its conversation. Use **Actions** for verification, forms, outcomes and contact changes. **Notes & history** keeps your private record. **Outbox** separates the current queue, AI replies and tomorrow’s forecast. On a phone, use **Menu** to change pages. Switching tabs within a page keeps your edits until you save, refresh or leave the page.
 
-Try it offline by downloading [Unlisted-Demo.html](https://github.com/erbmur/unlisted-app/releases/download/v0.22.0/Unlisted-Demo.html) and opening it in a browser. The demo uses fictional records and disables changes.
+Try it offline by downloading [Unlisted-Demo.html](https://github.com/erbmur/unlisted-app/releases/download/v0.23.0/Unlisted-Demo.html) and opening it in a browser. The demo uses fictional records and disables changes.
 
 ## What it does
 
@@ -24,6 +24,14 @@ Try it offline by downloading [Unlisted-Demo.html](https://github.com/erbmur/unl
 - Optionally connect a trusted read-only MCP client. No AI model or external scheduler is required.
 
 **Before sending** consider whether the recipient is likely to hold your data. A directory entry does not establish that a broker has a record about you. Sending a letter discloses the information you include and the sending address. Check suggested classifications against Gmail. An advertising opt-out alone does not establish erasure.
+
+## Optional links in v0.23
+
+In Autonomous mode, Unlisted checks whether a link is part of an explicit final answer. A broker may report no records for the details searched and offer a separate search using a work address. A final answer may include an information link or a completed deletion may include an optional feedback survey. Only recognised wording in an authenticated first reply matching the request and thread qualifies. Required verification, incomplete evidence and outstanding holds keep the request open. Unlisted never opens links or provides extra identifiers.
+
+Use **Review → Reprocess existing conversations** to preview eligible saved replies and select outcomes. The original decision remains in the history.
+
+With Automatic inbox AI, Autonomous processing and an independent verifier configured, eligible new ambiguous link replies on the Inbox route send the redacted excerpt to both configured models. Their assessments of the link and supporting quotes appear in the conversation. Even agreement leaves ambiguous cases open for manual review.
 
 ## Reviewing saved replies in v0.22
 
@@ -192,7 +200,7 @@ Use an x86-64 Linux host with rootful Docker, Compose v2, Bash, curl and OpenSSL
 
 ```bash
 mkdir unlisted-service && cd unlisted-service
-release=https://github.com/erbmur/unlisted-app/releases/download/v0.22.0
+release=https://github.com/erbmur/unlisted-app/releases/download/v0.23.0
 curl -fsSLO "$release/compose.registry.yaml"
 curl -fsSLO "$release/install.sh"
 less install.sh
@@ -216,7 +224,7 @@ Back up your deployment first, pause sending and let current jobs finish. Keep t
 
 If switching from a v0.3.0 source build, download the new compose.registry.yaml asset into your existing deployment folder. Use `docker compose -f compose.registry.yaml --profile mail` in place of `docker compose --profile mail` below. Keep using that file for future operations. Check your port binding and any local customisations first.
 
-Set UNLISTED_VERSION in the deployment .env to the desired compatible tag, for example 0.22.0. Run as your Docker administrator.
+Set UNLISTED_VERSION in the deployment .env to the desired compatible tag, for example 0.23.0. Run as your Docker administrator.
 
 ```bash
 docker compose --profile mail pull

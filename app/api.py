@@ -128,6 +128,12 @@ def dashboard(s):
             row['aiLabel']={k:item.get(k) for k in ('category','status','confidence')}
         latest=(r.get('desk_in') or [{}])[-1]
         hint=latest.get('step') or (processing.step_hint(latest) if latest else '')
+        if latest.get('kind')=='click_link':
+            link=outcomes.link_context.read(latest)
+            if link:
+                row['linkContext']=link
+                if link.get('kind') or link['purpose']=='conflict':
+                    hint=''
         if hint and r['state'] not in ('done','no_record') and not latest.get('ignored'):
             row['externalStep']=hint
             step=r.get('desk_steps',{}).get(hint,{})
@@ -192,6 +198,9 @@ def action(d):
             selected=[x for x in rows if x['token'] in tokens]
             ensure(len(selected)==len(tokens),'A conversation changed. Preview again.')
             for row in selected:
+                if row['basis']=='link':
+                    outcomes.settle_link(s,s['requests'][row['ref']],row['kind'],saved=True)
+                    continue
                 if row['basis']=='explicit':
                     outcomes.verdict.settle(s,s['requests'][row['ref']],saved=True)
                     continue

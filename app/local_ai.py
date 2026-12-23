@@ -415,6 +415,11 @@ def tick():
             continue
         if not messages or messages[-1].get('ai_generation')!=c['generation'] or current(items,ref,r):
             continue
+        if messages[-1].get('link_conflict'):
+            import reviews
+            if reviews.background(s,r,c):
+                return True
+            continue
         text=preview(s,r)
         if not text or text=='No text part':
             continue

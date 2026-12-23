@@ -5,7 +5,7 @@ from urllib.parse import urlsplit
 
 import mode as b
 import processing
-import threads, verdict
+import threads, verdict, link_context
 from fuck_data_brokers import addresses, inbound, person, records, replies
 
 FINAL = ('done', 'no_record')
@@ -121,10 +121,13 @@ def inspect(s, r):
                   and verdict.plain_result(body) and not replies.left_out(person.for_broker(s['profile'],broker),body,r['body']))
     if explicit:
         classification='no_record'
-    return dict(explicit=explicit,domain=domain, registered=own, website=website, approved=approved,
+    link=link_context.read(entry)
+    if link.get('kind') and classification=='click_link':
+        classification=link['kind']
+    return dict(link=link,explicit=explicit,domain=domain, registered=own, website=website, approved=approved,
                 domains=trusted, remember=safe_domain and not approved and domain!=own,
                 reference=match, subject=subject_match, evidence=evidence, classification=classification,
-                strong=strong, canReplay=bool(match and classification in CLEAR
+                strong=strong, canReplay=bool(not link and match and classification in CLEAR
                     and not entry.get('ignored') and entry.get('kind') not in ('bounced','delayed','unreadable')))
 
 
@@ -247,6 +250,15 @@ def settle_corroborated(s,r,kind,saved=False):
     processing.log(s,r,reason+' · '+kind.replace('_',' '))
 
 
+def settle_link(s,r,kind,saved=False):
+    info=inspect(s,r)
+    if info['link'].get('kind')!=kind or info['classification']!=kind:
+        raise ValueError('The linked reply has changed.')
+    why=('Reviewed saved reply' if saved else 'Automatic')+' · '+info['link']['reason']
+    apply(s,r,kind,why)
+    processing.log(s,r,why)
+
+
 def candidates(s):
     rows=[]
     for ref,r in s['requests'].items():
@@ -254,6 +266,14 @@ def candidates(s):
         basis='refusal'
         if not kind and r.get('desk_in') and r['state'] in WAITING:
             entry=r['desk_in'][-1]
+            if entry.get('kind')=='click_link':
+                info=inspect(s,r)
+                if (info['link'].get('kind') and info['classification']==info['link']['kind']
+                        and verdict.eligible(s,r,entry,info,True)):
+                    rows.append(dict(ref=ref,basis='link',broker=s['brokers'][r['broker']]['name'],
+                                     kind=info['classification'],reason=info['link']['reason'],
+                                     token=b.digest([r,'link',info['link'],s['brokers'][r['broker']]])))
+                continue
             if entry.get('kind')!='unclear':
                 continue
             info=inspect(s,r)
@@ -272,6 +292,21 @@ def candidates(s):
 
 
 def process(s,r,entry,result):
+    if result['kind']=='click_link':
+        info=inspect(s,r)
+        link=info['link']
+        if not link:
+            return
+        entry['link_reason']=link['reason']
+        entry['link_conflict']=link['purpose']=='conflict'
+        if link.get('kind'):
+            entry['step']=''
+            if (processing.level(s)=='autonomous' and info['classification']==link['kind']
+                    and verdict.eligible(s,r,entry,info,False)):
+                settle_link(s,r,link['kind'])
+                entry.update(kind=link['kind'],link_result=True,corroborated=not info['evidence'].get('aligned'))
+                result.update(kind=link['kind'],meaning=replies.MEANING[link['kind']])
+        return
     if processing.level(s)=='autonomous':
         final=followup(s,r)
         if final:

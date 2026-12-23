@@ -53,6 +53,9 @@ def blockers(s,r,m,info,saved):
     domain=info['domain']
     ev=info['evidence']
     reasons=[]
+    link=info.get('link') or {}
+    contextual=bool(m.get('kind')=='click_link' and (link.get('kind') or link.get('purpose')=='conflict'))
+    expected='click_link' if contextual else 'unclear'
     if not ev.get('single'):
         reasons.append('Single sender and subject not verified')
     if not ev.get('thread'):
@@ -73,7 +76,7 @@ def blockers(s,r,m,info,saved):
         reasons.append('Sender matches your own domain')
     if r['state'] not in ('sent','acknowledged') or not r.get('sent_at'):
         reasons.append('Request state · '+r['state'])
-    if r.get('via')=='form' or r.get('desk_steps') or processing.step_hint(m):
+    if r.get('via')=='form' or r.get('desk_steps') or (not contextual and processing.step_hint(m)):
         reasons.append('Form or verification step')
     if r.get('answers') or r.get('late_reply') or r.get('desk_requeue') or r.get('desk_resolved'):
         reasons.append('Earlier action or later reply requires review')
@@ -85,18 +88,18 @@ def blockers(s,r,m,info,saved):
         reasons.append('Multiple messages require individual review')
     if not m.get('raw_hash') or not m.get('body'):
         reasons.append('Missing original reply or fingerprint')
-    if m.get('kind')!='unclear' or m.get('candidate')!='unclear':
+    if m.get('kind')!=expected or m.get('candidate',expected if contextual else '')!=expected:
         reasons.append('Original classification · '+str(m.get('candidate') or m.get('kind') or 'unavailable'))
     for k,label in [('html','HTML-only reply'),('truncated','Incomplete reply'),('robot','Automated or redirected reply headers'),
                     ('step','Action requested'),('delivery_notice','Delivery notice'),('ignored','Ignored message'),('batch_hold','Earlier review in this sync')]:
-        if m.get(k):
+        if m.get(k) and not (contextual and k=='step' and m[k]=='verified'):
             reasons.append(label)
     if len(m.get('body') or '')>4000:
         reasons.append('Reply exceeds 4,000 characters')
     flags=b.review(s,r) if saved else b.reasons(s,r)
-    if flags!=(['unclear'] if saved else []):
+    if flags!=([expected] if saved else []):
         reasons.append('Review flags · '+(', '.join(flags) or 'review closed'))
-    if saved and m.get('decision',{}).get('result')!='unclear':
+    if saved and m.get('decision',{}).get('result')!=expected:
         reasons.append('Missing or different original decision')
     if not reasons:
         words=replies.without_our_words(m['body'],replies.our_letters(s,r))
