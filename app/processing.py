@@ -127,11 +127,19 @@ def consume():
             return
         changed=False
         items=local_ai.results()
-        import correspondence, verdict
+        import correspondence, verdict, reviews
+        saved=reviews.opinions()
         if correspondence.stage(s,items):
             changed=True
         for ref,r in s['requests'].items():
             item=local_ai.current(items,ref,r)
+            opinion=reviews.current(saved,r)
+            if opinion and opinion.get('background') and not item:
+                kind=reviews.consensus(s,r,opinion,cfg,automatic=True)
+                if kind:
+                    reviews.settle(s,r,opinion,kind,automatic=True)
+                    changed=True
+                    continue
             if verdict.consume(s,r,cfg,item):
                 changed=True
                 continue

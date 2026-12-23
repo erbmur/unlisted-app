@@ -82,7 +82,7 @@ def preview(s,rows):
                     reasons.append('No matching saved final-outcome rule')
         reviews.append(dict(ref=ref,broker=s['brokers'][r['broker']]['name'],
             python=info['classification'],label=label.get('category'),origin=label.get('origin'),
-            reasons=reasons,blocked=gate(s,r,c),opinion=current(saved,r)))
+            reasons=reasons,blocked=gate(s,r,c),opinion=display(s,r,current(saved,r))))
     return dict(rows=rows,reviews=reviews)
 
 
@@ -138,7 +138,15 @@ def background(s,r,c):
     if (not b.receiving() or c.get('mode')!='automatic' or not c.get('finalVerifier')
             or m.get('processing')!='autonomous' or processing.level(s)!='autonomous'
             or not (b.CONTROL/'cutover').is_file() or current(opinions(),r)
-            or routing.detect(ai.preview(s,r))!='inbox' or gate(s,r,c)):
+            or gate(s,r,c)):
+        return False
+    # A reference to receiving a request or a conditional response time may
+    # trigger another task. Never override its destination or local-only rule.
+    route=c['routes'][routing.detect(ai.preview(s,r))]
+    if route['primary']!=c['routes']['inbox']['primary']:
+        return False
+    if route['local'] and any(routing.profiles(c)[key].get('provider','ollama')!='ollama'
+                              for key in (route['primary'],c['finalVerifier'])):
         return False
     view=snapshot(s,r['ref'])
     if view['token'] in FAILED or ai.config()!=c:
@@ -195,11 +203,8 @@ def run(d,lock,automatic=None):
                       reason='Both models agree and Python verified the quotes. Confirm the outcome to close.' if verified else
                       'Keep in review. The classifications, confidence or supporting sentences did not pass every check.')
             if link:
-                agree=(same and votes[0]['action']==votes[1]['action']!='unclear'
-                       and all(v['matched'] and v['confidence']!='low' for v in votes))
-                item['reason']=('Both models describe the link as '+votes[0]['action']+'. ' if agree else
-                                'The checks did not establish a common result and link purpose. ')+(
-                                'Review the original and record the outcome under Actions. The request stays open.')
+                item.update(background=bool(automatic),generation=c.get('generation'))
+                item=display(s,r,item)
             items=opinions()
             items[ref]=item
             b.write(b.CONTROL/'opinions.json',items)
@@ -238,3 +243,86 @@ def close(s,r,queue,d):
     outcomes.apply(s,r,kind,reason)
     processing.log(s,r,reason+' · '+kind.replace('_',' '))
     return dict(message='Recorded '+kind.replace('_',' ')+'. No email sent.')
+
+
+def consensus(s,r,item,c,automatic=False):
+    """Recheck the original, both votes and all live holds at the point of use."""
+    if not item or item.get('source')!=ai.source(r) or not item.get('id'):
+        return ''
+    votes=item.get('votes',[])
+    if len(votes)!=2 or not all(isinstance(v,dict) for v in votes):
+        return ''
+    first,second=votes
+    kind=FINAL.get(first.get('category'))
+    if (not kind or second.get('category')!=first['category']
+            or first.get('action') not in ('optional','informational') or second.get('action')!=first['action']
+            or any(v.get('confidence')!='high' for v in votes)):
+        return ''
+    m=(r.get('desk_in') or [{}])[-1]
+    if m.get('kind')!='click_link' or gate(s,r,c):
+        return ''
+    info=outcomes.inspect(s,r)
+    if info['classification']!='click_link' or info['link'].get('purpose')!='conflict':
+        return ''
+    profiles=routing.profiles(c)
+    keys=[c['routes']['inbox']['primary'],c['finalVerifier']]
+    if [v.get('model') for v in votes]!=[profiles[k]['model'] for k in keys]:
+        return ''
+    if automatic and (not item.get('background') or not b.receiving() or c.get('mode')!='automatic'
+                      or not c.get('generation') or item.get('generation')!=c['generation']
+                      or m.get('ai_generation')!=c['generation'] or not m.get('link_conflict')
+                      or processing.level(s)!='autonomous' or m.get('processing')!='autonomous'):
+        return ''
+    raw=verdict.fresh(m['body'])
+    if not outcomes.link_context.supported(raw,verdict.normal(ai.preview(s,r)),votes,kind):
+        return ''
+    return kind
+
+
+def candidates(s):
+    rows=outcomes.candidates(s)
+    saved=opinions()
+    c=ai.config()
+    for ref,r in s['requests'].items():
+        item=current(saved,r)
+        if not item or r['state'] not in outcomes.WAITING:
+            continue
+        kind=consensus(s,r,item,c)
+        if kind:
+            broker=s['brokers'][r['broker']]
+            rows.append(dict(ref=ref,broker=broker['name'],basis='consensus',kind=kind,
+                             reason='Two high-confidence models · verified '+item['votes'][0]['action']+' link',
+                             token=b.digest([r,broker,item,c,kind,'consensus'])))
+    return rows
+
+
+def settle(s,r,item,kind,automatic=False):
+    why=('Automatic' if automatic else 'User confirmed')+' · Two high-confidence models and verified original · '+(
+        item['votes'][0]['action']+' link · '+kind.replace('_',' '))
+    outcomes.apply(s,r,kind,why)
+    r['desk_final_ai']=dict(id=item['id'],source=item['source'],reason=why,
+                            model=item['votes'][0]['model'],verifier=item['votes'][1]['model'])
+    processing.log(s,r,why)
+
+
+def display(s,r,item):
+    if not item or not any(v.get('action') for v in item.get('votes',[])):
+        return item
+    if r['state'] in outcomes.FINAL:
+        return dict(item,reason='Request closed. See Notes & history for the recorded outcome.')
+    if consensus(s,r,item,ai.config()):
+        return dict(item,reason='Verified consensus. Review → Reprocess existing conversations can apply this outcome.')
+    c=ai.config()
+    reasons=gate(s,r,c)
+    votes=item['votes']
+    if len(votes)!=2 or any(v.get('confidence')!='high' for v in votes):
+        reasons.append('Two high-confidence assessments required')
+    elif any(v.get('category')!=votes[0]['category'] or v.get('action')!=votes[0]['action'] for v in votes):
+        reasons.append('The models disagree on the outcome or link')
+    elif not reasons:
+        keys=[c['routes']['inbox']['primary'],c['finalVerifier']]
+        if [v.get('model') for v in votes]!=[routing.profiles(c)[k]['model'] for k in keys]:
+            reasons.append('The configured models have changed')
+        else:
+            reasons.append('Python could not verify both quotes, an unconditional final answer and a separate optional or informational link')
+    return dict(item,reason=' · '.join(reasons)+'. Check the original under Actions.')

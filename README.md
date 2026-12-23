@@ -13,7 +13,7 @@ Track personal data removal requests from one private dashboard. Preview the let
 
 **Finding your way around Unlisted** · Open a request to see its conversation. Use **Actions** for verification, forms, outcomes and contact changes. **Notes & history** keeps your private record. **Outbox** separates the current queue, AI replies and tomorrow’s forecast. On a phone, use **Menu** to change pages. Switching tabs within a page keeps your edits until you save, refresh or leave the page.
 
-Try it offline by downloading [Unlisted-Demo.html](https://github.com/erbmur/unlisted-app/releases/download/v0.23.0/Unlisted-Demo.html) and opening it in a browser. The demo uses fictional records and disables changes.
+Try it offline by downloading [Unlisted-Demo.html](https://github.com/erbmur/unlisted-app/releases/download/v0.24.0/Unlisted-Demo.html) and opening it in a browser. The demo uses fictional records and disables changes.
 
 ## What it does
 
@@ -25,13 +25,19 @@ Try it offline by downloading [Unlisted-Demo.html](https://github.com/erbmur/unl
 
 **Before sending** consider whether the recipient is likely to hold your data. A directory entry does not establish that a broker has a record about you. Sending a letter discloses the information you include and the sending address. Check suggested classifications against Gmail. An advertising opt-out alone does not establish erasure.
 
+## Link consensus in v0.24
+
+With **Autonomous** processing, **Automatic** inbox analysis and a distinct **Independent verifier**, the scheduler can close a first reply after both configured models return the same high-confidence outcome and agree that the link is optional or informational. Python checks the original outcome and link wording, verifies both quotes against the current message and redacted excerpt, and rechecks sender alignment, thread, request reference and outstanding holds. One model can quote the final answer while the other quotes the action. Unknown wording, contradictory instructions, missing evidence and queued mail keep the case open. No links are opened and this decision sends no mail.
+
+**Review → Reprocess existing conversations** also checks saved independent reviews locally, including v0.23 opinions from the same two configured models. Select the proposed outcome and choose **Apply selected outcomes**. Older opinions, user-initiated reviews and Assisted mode require confirmation. Normal housekeeping applies after closure. An agreement records what the broker reported for the supplied details.
+
 ## Optional links in v0.23
 
 In Autonomous mode, Unlisted checks whether a link is part of an explicit final answer. A broker may report no records for the details searched and offer a separate search using a work address. A final answer may include an information link or a completed deletion may include an optional feedback survey. Only recognised wording in an authenticated first reply matching the request and thread qualifies. Required verification, incomplete evidence and outstanding holds keep the request open. Unlisted never opens links or provides extra identifiers.
 
 Use **Review → Reprocess existing conversations** to preview eligible saved replies and select outcomes. The original decision remains in the history.
 
-With Automatic inbox AI, Autonomous processing and an independent verifier configured, eligible new ambiguous link replies on the Inbox route send the redacted excerpt to both configured models. Their assessments of the link and supporting quotes appear in the conversation. Even agreement leaves ambiguous cases open for manual review.
+With Automatic inbox AI, Autonomous processing and an independent verifier configured, eligible new ambiguous link replies on the Inbox route send the redacted excerpt to both configured models. Their assessments of the link and supporting quotes appear in the conversation. The v0.24 consensus checks above determine whether an outcome can be applied.
 
 ## Reviewing saved replies in v0.22
 
@@ -39,7 +45,7 @@ With Automatic inbox AI, Autonomous processing and an independent verifier confi
 
 **Review → Reprocess existing conversations** lists outstanding reviews, the Python result, available AI labels and reasons a message was skipped. Applying selected outcomes runs locally. **Reanalyse outstanding reviews** lets you select up to 20 eligible saved originals. **Request second opinion** opens the same check for one conversation. Configure different Inbox classification and Independent verifier models under AI routing. Selecting a verifier also enables the automatic policy below if Automatic and Autonomous are both on. Use Assisted mode for manual checks only.
 
-Check the redacted excerpts and model destinations before running. Each model receives the same excerpt without previous opinions, edits or pasted text. Redaction may miss personal details. Local-only inbox restrictions apply and there is no fallback. Closing the dialogue stops subsequent requests in a batch after the current item. The latest independent result per request is stored separately in control/opinions.json, which may contain private quotes. The check never sends mail or closes a case. Open the request to confirm an agreed outcome. Conflicts, missing evidence or uncertain delivery require individual review.
+Check the redacted excerpts and model destinations before running. Each model receives the same excerpt without previous opinions, edits or pasted text. Redaction may miss personal details. Local-only inbox restrictions apply and there is no fallback. Closing the dialogue stops subsequent requests in a batch after the current item. The latest independent result per request is stored separately in control/opinions.json, which may contain private quotes. A manually requested check never sends mail or closes a case. Open the request to confirm an agreed outcome. Conflicts, missing evidence or uncertain delivery require individual review.
 
 ## Evidence checks in v0.21
 
@@ -200,7 +206,7 @@ Use an x86-64 Linux host with rootful Docker, Compose v2, Bash, curl and OpenSSL
 
 ```bash
 mkdir unlisted-service && cd unlisted-service
-release=https://github.com/erbmur/unlisted-app/releases/download/v0.23.0
+release=https://github.com/erbmur/unlisted-app/releases/download/v0.24.0
 curl -fsSLO "$release/compose.registry.yaml"
 curl -fsSLO "$release/install.sh"
 less install.sh
@@ -224,7 +230,7 @@ Back up your deployment first, pause sending and let current jobs finish. Keep t
 
 If switching from a v0.3.0 source build, download the new compose.registry.yaml asset into your existing deployment folder. Use `docker compose -f compose.registry.yaml --profile mail` in place of `docker compose --profile mail` below. Keep using that file for future operations. Check your port binding and any local customisations first.
 
-Set UNLISTED_VERSION in the deployment .env to the desired compatible tag, for example 0.23.0. Run as your Docker administrator.
+Set UNLISTED_VERSION in the deployment .env to the desired compatible tag, for example 0.24.0. Run as your Docker administrator.
 
 ```bash
 docker compose --profile mail pull

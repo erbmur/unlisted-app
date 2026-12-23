@@ -202,7 +202,7 @@ function routingPanel(){
  <label>Independent verifier<select id="finalVerifier">${pick(c.finalVerifier,true)}</select></label>
  <p>None keeps AI-assisted closure off. Choosing a verifier enables it for new, authenticated first replies with Automatic inbox analysis and Autonomous processing.</p>
  <p>Python checks exact quotes. A high-confidence no-record statement can close after one model. Medium-confidence no-record and all deletion claims need a second model to agree with high confidence. Choose a different model ID from the classifier.</p>
- <p>The verifier can receive the same redacted excerpt, including ambiguous links in final replies. Link opinions keep the request open. Local-only tasks block external verification. No fallback or mail is sent by this check.</p></div>
+ <p>The verifier can receive the same redacted excerpt, including ambiguous links in final replies. With Automatic AI and Autonomous processing, two high-confidence matching opinions can close a request after Python verifies the outcome and optional or informational link. Local-only tasks block external verification. No fallback or mail is sent by this check.</p></div>
  <div class="actions">${btn('Save routing','routeSave','','primary')}</div>
  <details><summary>Model usage</summary><p>Counts of campaign calls, excluding connection tests. Fallback calls also count towards success or failure. Refresh for new activity.</p>
  ${(data.aiUsage||[]).slice().reverse().map(x=>`<div class="event"><b>${esc(x.task)} · ${esc(x.name)} · ${esc(x.model)}</b><p>${x.success} succeeded · ${x.failed} failed · ${x.fallback} fallback</p><small>Last call · ${esc(stamp(x.last))}</small></div>`).join('')||'<p>No calls recorded yet.</p>'}</details></div>`
@@ -439,7 +439,7 @@ function downloadCSV(){
  link.download='unlisted-'+data.analytics.today+'.csv';link.click();setTimeout(()=>URL.revokeObjectURL(link.href),30000)
 }
 function releases(){
- const u=data.updates||{current:'0.23.0'};
+ const u=data.updates||{current:'0.24.0'};
  return `<div class="card"><div class="spread"><h2>Software updates</h2><span class="pill">Installed v${esc(u.current)}</span></div>
  <p>${u.failed?'Check failed. Try again later. ':''}${u.available?'Update available · v'+esc(u.latest):u.latest&&!u.failed?'Up to date':!u.checked?'No checks yet':''} ${u.checked?' · '+esc(stamp(u.checked)):''}</p>
  <div class="flex">${btn('Check now','checkRelease')}${btn(u.automatic?'Disable daily checks':'Enable daily checks','watchRelease',u.automatic?'off':'on')}<a style="color:var(--accent)" href="https://github.com/erbmur/unlisted-app/releases/latest" target="_blank" rel="noreferrer">View release ↗</a></div>
@@ -484,7 +484,7 @@ function settings(){
  ${data.preview?field('password','App password (leave blank to retest)','','password','autocomplete="new-password"')+'<p>Uses SMTP and IMAP login only. Stores the key on this host after success. Use HTTPS or an SSH tunnel.</p><button>Test and save</button>':btn('Check inbox','sync')}</form></div></div>
  `;
  const system=`<div class="pair"><div class="card"><h2>Snapshots</h2><p>Local records, including correspondence. Credentials are separate.</p>${btn('Create snapshot','backup')}${data.backups.map(x=>`<div class="event spread"><small>${esc(x)}</small>${data.preview?btn('Restore','restore',x):''}</div>`).join('')}</div>
- <div class="card"><h2>System</h2><p>Unlisted 0.23.0 · Read-only MCP and report key</p><code>SHA-256 · ${esc(data.fingerprint)}</code><div class="flex actions">${btn('Rotate key','rotate')}${btn('Refresh directory','refresh')}</div><p>Refreshing the registry may change brokers and draft recipients.</p></div></div>
+ <div class="card"><h2>System</h2><p>Unlisted 0.24.0 · Read-only MCP and report key</p><code>SHA-256 · ${esc(data.fingerprint)}</code><div class="flex actions">${btn('Rotate key','rotate')}${btn('Refresh directory','refresh')}</div><p>Refreshing the registry may change brokers and draft recipients.</p></div></div>
  <div class="card"><h2>Mailbox jobs</h2>${data.jobs.length?data.jobs.map(x=>'<details><summary>'+esc(stamp(x.started)+' • '+x.stage)+'</summary><pre>'+esc(JSON.stringify(x,null,2))+'</pre></details>').join(''):'No jobs recorded in this instance.'}</div>`;
  return panelSet('Settings',[
   ['profile','Profile & Gmail',profile+account],
@@ -616,11 +616,11 @@ function closeChoice(op,key,kind,ref){
 function showReprocess({rows,reviews=[]},focusAI=false){
  const list=reviews.filter(x=>!x.blocked.length);
  show(`<h2>${focusAI?'Reanalyse outstanding reviews':'Reprocess existing conversations'}</h2>
- <p>${reviews.length} outstanding · ${rows.length} eligible for Python · ${list.length} eligible for independent review</p>
+ <p>${reviews.length} outstanding · ${rows.length} eligible for confirmation · ${list.length} eligible for independent review</p>
  <p>Python uses saved evidence locally. Select outcomes to close or choose replies for a separate AI check. Nothing is selected by default.</p>
  ${rows.length?'<h3>Ready for your confirmation</h3>':''}
- ${rows.map(x=>`<div class="event spread"><label><input type="checkbox" name="settle" value="${esc(x.token)}"> ${esc(x.broker)} · ${esc(outcomeNames[x.kind])} · ${x.basis==='link'?esc(x.reason):x.basis==='explicit'?'Explicit no-record statement':x.basis==='corroborated'?'DKIM and thread matched':'Follow-up after refusal'}</label>${btn(x.ref,'open',x.ref,'link')}</div>`).join('')}
- ${rows.length?'<p>Existing mailbox housekeeping applies to closed requests. No mail will be sent.</p>'+btn('Apply selected outcomes','reprocessApply','','primary'):'<p>No Python outcomes ready to apply.</p>'}
+ ${rows.map(x=>`<div class="event spread"><label><input type="checkbox" name="settle" value="${esc(x.token)}"> ${esc(x.broker)} · ${esc(outcomeNames[x.kind])} · ${['consensus','link'].includes(x.basis)?esc(x.reason):x.basis==='explicit'?'Explicit no-record statement':x.basis==='corroborated'?'DKIM and thread matched':'Follow-up after refusal'}</label>${btn(x.ref,'open',x.ref,'link')}</div>`).join('')}
+ ${rows.length?'<p>Existing mailbox housekeeping applies to closed requests. No mail will be sent.</p>'+btn('Apply selected outcomes','reprocessApply','','primary'):'<p>No outcomes ready to apply.</p>'}
  <h3>Outstanding reviews</h3>
  ${list.length?'<p>Tick up to 20 replies below. Preview the redacted text and both destinations before sending it to your models.</p>':''}
  ${reviews.map(x=>`<div class="event"><div class="spread"><b>${esc(x.broker)}</b>${btn(x.ref,'open',x.ref,'link')}</div>

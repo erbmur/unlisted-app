@@ -335,13 +335,13 @@ with tempfile.TemporaryDirectory() as temp, patch.dict(os.environ,FDB_HOME=temp,
     with patch.object(updates.httpx,'get') as get:
         updates.daily()
         get.assert_not_called()
-        get.return_value.json.return_value=dict(tag_name='v0.24.0')
+        get.return_value.json.return_value=dict(tag_name='v99.0.0')
         api.action(dict(op='watchRelease',ref='on'))
         updates.daily()
         updates.daily()
         get.assert_called_once()
         assert get.call_args.args==(updates.SOURCE,) and updates.status()['available']
-        get.return_value.json.return_value=dict(tag_name='v0.23.0')
+        get.return_value.json.return_value=dict(tag_name='v'+updates.VERSION)
         op('checkRelease')
         assert not updates.status()['available']
         get.side_effect=updates.httpx.ConnectError('offline')
@@ -623,6 +623,76 @@ with tempfile.TemporaryDirectory() as temp, patch.dict(os.environ,FDB_HOME=temp,
         assert not checked23['kind'] and all(v['matched'] for v in checked23['votes'])
         assert op('detail')['state']=='sent' and not op('reprocessPreview')['rows']
     print('PASS ambiguous link, two independent opinions, no closure or repeat check')
+    # v0.24 · independent quotes can support separate parts of the reply.
+    import reviews
+    def link24(text,quote,category='no_record',purpose='optional',first=none23,state=staff_base):
+        (b.CONTROL/'opinions.json').unlink(missing_ok=True)
+        staff(aligned,text=text,state=state)
+        checks=[dict(message=dict(content=json.dumps(dict(category=category,confidence='high',action=purpose,evidence=q)))) for q in (first,quote)]
+        with patch.object(local_ai,'completion',side_effect=checks) as models:
+            assert local_ai.tick(),op('reprocessPreview')
+            assert models.call_count==2
+        return reviews.opinions()[ref]
+    action24='You may use the link below to request another search.'
+    body24=none23+' '+action24
+    item24=link24(body24,action24)
+    assert op('reprocessPreview')['rows'][0]['basis']=='consensus'
+    s24=storage.load()
+    row24=s24['requests'][ref]
+    def allows24(item=item24,state=s24,cfg=local_ai.config()):
+        return reviews.consensus(state,state['requests'][ref],item,cfg,automatic=True)
+    assert allows24()=='no_record'
+    for delta in (dict(confidence='medium'),dict(category='deletion_claim'),dict(action='required'),
+                  dict(action='informational'),dict(evidence='link'),dict(model='first'),dict(matched=False)):
+        bad24=copy.deepcopy(item24)
+        bad24['votes'][1].update(delta)
+        assert not allows24(bad24)
+    assert not allows24(dict(item24,generation='old')) and not allows24(dict(item24,source='old'))
+    assert not allows24(state=dict(s24,desk_processing='assisted'))
+    assert not allows24(state=dict(s24,mail=[dict(ref=ref,label='reminder')]))
+    assert not allows24(cfg=dict(local_ai.config(),mode='assisted'))
+    for field in ('thread','aligned'):
+        tmp24=copy.deepcopy(s24)
+        tmp24['requests'][ref]['desk_in'][-1]['evidence'][field]=False
+        assert not allows24(dict(item24,source=local_ai.source(tmp24['requests'][ref])),tmp24)
+    jobs.processing.consume()
+    jobs.processing.consume()
+    assert op('detail')['state']=='no_record' and op('detail')['aiFinal']
+    assert not op('reprocessPreview')['rows']
+    deleted24='We have permanently erased all your personal data.'
+    details24='Use the link below for more details.'
+    link24(deleted24+' '+details24,details24,'deletion_claim','informational',deleted24)
+    jobs.processing.consume()
+    assert op('detail')['state']=='done'
+    link24(body24+' We still hold your billing data.',action24)
+    jobs.processing.consume()
+    assert op('detail')['state']=='sent' and not op('reprocessPreview')['rows']
+    live24=work23+'\nThank you,\nPrivacy Team'
+    offer24='If you wish'+work23.split('If you wish')[1].split('receipt.')[0]+'receipt.'
+    link24(live24,offer24)
+    jobs.processing.consume()
+    assert op('detail')['state']=='no_record'
+    link24(live24,offer24)
+    legacy24=reviews.opinions()
+    for key in ('background','generation'):
+        legacy24[ref].pop(key)
+    legacy24[ref]['reason']='The request stays open.'
+    b.write(b.CONTROL/'opinions.json',legacy24)
+    jobs.processing.consume()
+    assert op('detail')['state']=='sent'
+    preview24=op('reprocessPreview')
+    assert preview24['rows'] and preview24['rows'][0]['basis']=='consensus',preview24
+    token24=preview24['rows'][0]['token']
+    legacy24[ref]['votes'][1]['confidence']='low'
+    b.write(b.CONTROL/'opinions.json',legacy24)
+    try: op('reprocessApply',tokens=[token24])
+    except ValueError: pass
+    else: raise AssertionError('Stale consensus was applied')
+    legacy24[ref]['votes'][1]['confidence']='high'
+    b.write(b.CONTROL/'opinions.json',legacy24)
+    op('reprocessApply',tokens=[token24])
+    assert op('detail')['state']=='no_record' and 'closed' in op('detail')['opinion']['reason']
+    print('PASS link consensus, independent evidence, assisted mode, stale votes and saved work-address offer')
     # v0.22 · edited labels and historical original-only opinions
     import reviews
     def rejected22(name,**kw):

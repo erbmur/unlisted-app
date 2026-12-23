@@ -66,3 +66,62 @@ def read(entry):
         elif kind=='done' and SURVEY.fullmatch(short) and (re.match(OPT,short,re.I) or 'optional ' in short.lower()):
             purpose='survey'
     return dict(purpose=purpose,reason=WHY[purpose],kind=kind if purpose in ('search','survey','information') else '')
+
+
+# The models can quote different sentences. Independently establish both facts
+# and require each quote to match a complete, relevant sentence in the reply.
+OFFER = re.compile(
+    r"(?:if you (?:wish|would like) (?:to (?:provide|supply) (?:an? )?(?:company/work email and company name combination|work email|another email address)|"
+    r"us to (?:search|check) (?:another|a different) (?:email address|identifier)),? "
+    r"(?:1\) respond to this email or 2\) |you (?:can|may) )?"+LINK+
+    r"(?:, we will acknowledge your request and complete our response within 45 days of receipt)?|"
+    r"(?:if you wish,? |optionally,? |you (?:may|can) (?:optionally )?)"+LINK+
+    r" to (?:request (?:another|a separate) search|(?:complete|take) (?:our|a) (?:short )?(?:feedback )?survey))",re.I)
+DETAIL = re.compile(
+    r"(?:for (?:more|further) (?:details|information)(?: about our privacy policy)?,? (?:you (?:can|may) )?"+LINK+
+    r"|(?:you (?:may|can) )?"+LINK+r" (?:for (?:more|further) (?:details|information)|to (?:read|view) our privacy policy))",re.I)
+END = re.compile(r"(?:otherwise,? )?(?:please consider this matter closed|no further action is required|no further action is needed|this matter is closed)",re.I)
+
+
+def supported(raw,excerpt,votes,kind):
+    if len(list(CLAIM.finditer(raw)))!=1 or REQUIRED.search(re.sub(
+            r'no further action is required\.', '',raw,flags=re.I)):
+        return False
+    claim=CLAIM.search(raw)
+    if ('no_record' if claim['none'] else 'done')!=kind:
+        return False
+    head=raw[:claim.start()].strip()
+    if not re.fullmatch(r'(?:(?:hello|hi),?\s*)?(?:we have received your request regarding [\w .\x27-]{1,80}\.|thank you for your request\.)?',head,re.I):
+        return False
+    tail=raw[claim.end():].strip()
+    # URLs and signatures can follow the answer. Never fetch them.
+    tail=re.sub(r'(?i)(?:<?https?://[^\s<>]+>?|\[removed\])',' ',tail)
+    tail=' '.join(tail.split())
+    tail=re.sub(r'\s+(?i:best regards|kind regards|regards|thanks|sincerely|thank you)[,.]?(?: [A-Z][\w.-]{0,25}){0,4}$','',tail)
+    tail=tail.rstrip(' :')
+    if not tail:
+        return False
+    # Reuse the narrow work-address template including its conditional time limit.
+    work=kind=='no_record' and WORK.fullmatch(tail)
+    if work:
+        action=tail[tail.lower().index('if you wish'):].split('. ',1)[0]+'.'
+    else:
+        parts=re.split(r'(?<=[.!]) ',tail)
+        if len(parts)>2 or (len(parts)==2 and not END.fullmatch(parts[1].rstrip('.!'))):
+            return False
+        action=parts[0]
+    purpose=votes[0]['action']
+    phrase=action.rstrip('.!:')
+    if purpose=='optional':
+        if not OFFER.fullmatch(phrase):
+            return False
+        if ('survey' in phrase.lower())!=(kind=='done'):
+            return False
+    elif purpose!='informational' or not DETAIL.fullmatch(phrase):
+        return False
+    for v in votes:
+        quote=' '.join(v.get('evidence','').split())
+        if (not v.get('matched') or not quote or quote not in (claim[0],action)
+                or raw.count(quote)!=1 or excerpt.count(quote)!=1):
+            return False
+    return True
