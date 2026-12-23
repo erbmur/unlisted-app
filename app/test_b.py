@@ -693,6 +693,20 @@ with tempfile.TemporaryDirectory() as temp, patch.dict(os.environ,FDB_HOME=temp,
     op('reprocessApply',tokens=[token24])
     assert op('detail')['state']=='no_record' and 'closed' in op('detail')['opinion']['reason']
     print('PASS link consensus, independent evidence, assisted mode, stale votes and saved work-address offer')
+    # Unknown trailing prose requires a human decision, never silent closure.
+    link24(work23+'\nPrivacy portal: <https://broker.example/privacy>',offer24)
+    jobs.processing.consume()
+    assert op('detail')['state']=='no_record'
+    link24(work23+'\nWe still store billing records.',offer24)
+    jobs.processing.consume()
+    p241=op('reprocessPreview')
+    assert not p241['rows'] and 'Additional text follows' in p241['reviews'][0]['opinion']['reason'],p241
+    detail241=op('detail')
+    assert detail241['state']=='sent' and detail241['opinion']['manual']=='no_record'
+    assert 'manual' not in reviews.opinions()[ref]
+    op('outcome',choice='no_record',check=detail241['check'],revision=detail241['revision'])
+    assert op('detail')['state']=='no_record' and not op('detail')['opinion'].get('manual')
+    print('PASS link footer, unrecognised prose, manual decision and no automatic closure')
     # v0.22 · edited labels and historical original-only opinions
     import reviews
     def rejected22(name,**kw):

@@ -13,7 +13,7 @@ Track personal data removal requests from one private dashboard. Preview the let
 
 **Finding your way around Unlisted** · Open a request to see its conversation. Use **Actions** for verification, forms, outcomes and contact changes. **Notes & history** keeps your private record. **Outbox** separates the current queue, AI replies and tomorrow’s forecast. On a phone, use **Menu** to change pages. Switching tabs within a page keeps your edits until you save, refresh or leave the page.
 
-Try it offline by downloading [Unlisted-Demo.html](https://github.com/erbmur/unlisted-app/releases/download/v0.24.0/Unlisted-Demo.html) and opening it in a browser. The demo uses fictional records and disables changes.
+Try it offline by downloading [Unlisted-Demo.html](https://github.com/erbmur/unlisted-app/releases/download/v0.24.1/Unlisted-Demo.html) and opening it in a browser. The demo uses fictional records and disables changes.
 
 ## What it does
 
@@ -24,6 +24,10 @@ Try it offline by downloading [Unlisted-Demo.html](https://github.com/erbmur/unl
 - Optionally connect a trusted read-only MCP client. No AI model or external scheduler is required.
 
 **Before sending** consider whether the recipient is likely to hold your data. A directory entry does not establish that a broker has a record about you. Sending a letter discloses the information you include and the sending address. Check suggested classifications against Gmail. An advertising opt-out alone does not establish erasure.
+
+## Resolving link reviews in v0.24.1
+
+When both original assessments agree but the full reply cannot be verified, **Review → Reprocess existing conversations** explains the failed check. For eligible decisions, **Review original and decide** shows the saved sender, subject and message. Read the complete reply before manually recording the outcome. **Keep open** leaves the request unchanged. The independent review checkbox only requests new model assessments.
 
 ## Link consensus in v0.24
 
@@ -206,7 +210,7 @@ Use an x86-64 Linux host with rootful Docker, Compose v2, Bash, curl and OpenSSL
 
 ```bash
 mkdir unlisted-service && cd unlisted-service
-release=https://github.com/erbmur/unlisted-app/releases/download/v0.24.0
+release=https://github.com/erbmur/unlisted-app/releases/download/v0.24.1
 curl -fsSLO "$release/compose.registry.yaml"
 curl -fsSLO "$release/install.sh"
 less install.sh
@@ -230,7 +234,7 @@ Back up your deployment first, pause sending and let current jobs finish. Keep t
 
 If switching from a v0.3.0 source build, download the new compose.registry.yaml asset into your existing deployment folder. Use `docker compose -f compose.registry.yaml --profile mail` in place of `docker compose --profile mail` below. Keep using that file for future operations. Check your port binding and any local customisations first.
 
-Set UNLISTED_VERSION in the deployment .env to the desired compatible tag, for example 0.24.0. Run as your Docker administrator.
+Set UNLISTED_VERSION in the deployment .env to the desired compatible tag, for example 0.24.1. Run as your Docker administrator.
 
 ```bash
 docker compose --profile mail pull

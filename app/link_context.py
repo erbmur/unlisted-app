@@ -83,45 +83,59 @@ DETAIL = re.compile(
 END = re.compile(r"(?:otherwise,? )?(?:please consider this matter closed|no further action is required|no further action is needed|this matter is closed)",re.I)
 
 
-def supported(raw,excerpt,votes,kind):
-    if len(list(CLAIM.finditer(raw)))!=1 or REQUIRED.search(re.sub(
-            r'no further action is required\.', '',raw,flags=re.I)):
-        return False
-    claim=CLAIM.search(raw)
+def evidence_problem(raw,excerpt,votes,kind):
+    """An empty reason means the whole reply supports the proposed outcome."""
+    claims=list(CLAIM.finditer(raw))
+    if len(claims)!=1:
+        return 'Expected one explicit final statement in the new reply'
+    claim=claims[0]
     if ('no_record' if claim['none'] else 'done')!=kind:
-        return False
+        return 'The original final statement differs from the proposed outcome'
+    quotes=[]
+    for n,v in enumerate(votes,1):
+        quote=' '.join(v.get('evidence','').split())
+        if not v.get('matched') or not quote or quote not in raw or quote not in excerpt:
+            return f'Quote {n} could not be matched to both the original and redacted reply'
+        if raw.count(quote)!=1 or excerpt.count(quote)!=1:
+            return f'Quote {n} appears more than once'
+        quotes.append(quote)
+    if REQUIRED.search(re.sub(r'no further action is required\.', '',raw,flags=re.I)):
+        return 'The reply may contain a requirement or an exception'
     head=raw[:claim.start()].strip()
     if not re.fullmatch(r'(?:(?:hello|hi),?\s*)?(?:we have received your request regarding [\w .\x27-]{1,80}\.|thank you for your request\.)?',head,re.I):
-        return False
+        return 'Unrecognised wording before the final statement'
     tail=raw[claim.end():].strip()
-    # URLs and signatures can follow the answer. Never fetch them.
-    tail=re.sub(r'(?i)(?:<?https?://[^\s<>]+>?|\[removed\])',' ',tail)
-    tail=' '.join(tail.split())
-    tail=re.sub(r'\s+(?i:best regards|kind regards|regards|thanks|sincerely|thank you)[,.]?(?: [A-Z][\w.-]{0,25}){0,4}$','',tail)
+    # Remove link destinations only for template matching. Both exact quotes
+    # have already been checked against the original and the redacted message.
+    tail=re.sub(r'(?i)(?:[<(\[]?https?://[^\s<>\])]+[>\])]?|\[removed\])',' ',tail)
+    tail=' '.join(tail.split()).replace('…','...')
+    tail=re.sub(r'\s+(?i:best regards|kind regards|regards|thanks|sincerely|thank you|best)[,.!]?(?: [A-Z][\w.-]{0,25}){0,4}$','',tail)
     tail=tail.rstrip(' :')
     if not tail:
-        return False
-    # Reuse the narrow work-address template including its conditional time limit.
-    work=kind=='no_record' and WORK.fullmatch(tail)
-    if work:
+        return 'No separate action sentence found'
+    # Treat a short, standalone label and contact block after an explicit
+    # closing sentence as a footer. Never discard arbitrary trailing prose.
+    closing=re.search(r'otherwise,? please consider this matter closed\.',tail,re.I)
+    if kind=='no_record' and closing and WORK.fullmatch(tail[:closing.end()]):
+        footer=tail[closing.end():].strip(' :-|')
+        if footer and not re.fullmatch(
+                r'(?:(?:privacy (?:policy|request|portal)|submit (?:a )?(?:privacy )?request|link|click here|use this link)\s*[:|.-]?\s*)?'
+                r'(?:(?:[\w.+-]+@[\w.-]+\.[a-z]{2,}|www\.[\w.-]+)\s*[|.,-]?\s*){0,3}',footer,re.I):
+            return 'Additional text follows the broker’s closing sentence. Check the end of the original reply'
         action=tail[tail.lower().index('if you wish'):].split('. ',1)[0]+'.'
     else:
         parts=re.split(r'(?<=[.!]) ',tail)
         if len(parts)>2 or (len(parts)==2 and not END.fullmatch(parts[1].rstrip('.!'))):
-            return False
+            return 'The text around the link does not match a recognised optional step and closing statement'
         action=parts[0]
     purpose=votes[0]['action']
     phrase=action.rstrip('.!:')
     if purpose=='optional':
-        if not OFFER.fullmatch(phrase):
-            return False
-        if ('survey' in phrase.lower())!=(kind=='done'):
-            return False
+        if not OFFER.fullmatch(phrase) or ('survey' in phrase.lower())!=(kind=='done'):
+            return 'The action sentence does not establish a separate optional search or survey'
     elif purpose!='informational' or not DETAIL.fullmatch(phrase):
-        return False
-    for v in votes:
-        quote=' '.join(v.get('evidence','').split())
-        if (not v.get('matched') or not quote or quote not in (claim[0],action)
-                or raw.count(quote)!=1 or excerpt.count(quote)!=1):
-            return False
-    return True
+        return 'The action sentence does not establish an information-only link'
+    for n,quote in enumerate(quotes,1):
+        if quote not in (claim[0],action):
+            return f'Quote {n} matches the text but does not cover the complete outcome or action sentence'
+    return ''

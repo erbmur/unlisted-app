@@ -204,7 +204,7 @@ def run(d,lock,automatic=None):
                       'Keep in review. The classifications, confidence or supporting sentences did not pass every check.')
             if link:
                 item.update(background=bool(automatic),generation=c.get('generation'))
-                item=display(s,r,item)
+                item['reason']=display(s,r,item)['reason']
             items=opinions()
             items[ref]=item
             b.write(b.CONTROL/'opinions.json',items)
@@ -274,7 +274,7 @@ def consensus(s,r,item,c,automatic=False):
                       or processing.level(s)!='autonomous' or m.get('processing')!='autonomous'):
         return ''
     raw=verdict.fresh(m['body'])
-    if not outcomes.link_context.supported(raw,verdict.normal(ai.preview(s,r)),votes,kind):
+    if outcomes.link_context.evidence_problem(raw,verdict.normal(ai.preview(s,r)),votes,kind):
         return ''
     return kind
 
@@ -315,6 +315,7 @@ def display(s,r,item):
     c=ai.config()
     reasons=gate(s,r,c)
     votes=item['votes']
+    manual=''
     if len(votes)!=2 or any(v.get('confidence')!='high' for v in votes):
         reasons.append('Two high-confidence assessments required')
     elif any(v.get('category')!=votes[0]['category'] or v.get('action')!=votes[0]['action'] for v in votes):
@@ -323,6 +324,14 @@ def display(s,r,item):
         keys=[c['routes']['inbox']['primary'],c['finalVerifier']]
         if [v.get('model') for v in votes]!=[routing.profiles(c)[k]['model'] for k in keys]:
             reasons.append('The configured models have changed')
+        elif votes[0].get('action') not in ('optional','informational') or votes[0].get('category') not in FINAL:
+            reasons.append('The models did not identify a final outcome with an optional or informational link')
         else:
-            reasons.append('Python could not verify both quotes, an unconditional final answer and a separate optional or informational link')
-    return dict(item,reason=' · '.join(reasons)+'. Check the original under Actions.')
+            kind=FINAL[votes[0]['category']]
+            m=r['desk_in'][-1]
+            problem=outcomes.link_context.evidence_problem(verdict.fresh(m['body']),verdict.normal(ai.preview(s,r)),votes,kind)
+            reasons.append(problem or 'The original classification is no longer eligible')
+            if (problem and m.get('kind')=='click_link' and outcomes.inspect(s,r)['link'].get('purpose')=='conflict'
+                    and all(v.get('matched') for v in votes)):
+                manual=kind
+    return dict(item,manual=manual,reason=' · '.join(reasons)+'. Check the original before deciding.')

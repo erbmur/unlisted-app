@@ -335,6 +335,7 @@ function interpretation(a,ref){
 function aiPanel(d,ref){
  const saved=d.suggestion,c=data.ai;
  let panel=opinionPanel(d.opinion,ref,!data.preview&&d.review?.includes('unclear')&&['sent','acknowledged'].includes(d.state));
+ if(!data.preview&&d.opinion?.manual)panel+=btn('Review original and decide','manualLink',ref);
  if(!data.preview&&c?.finalVerifier&&d.senderCheck?.link?.purpose==='conflict'&&!d.analysis&&['sent','acknowledged'].includes(d.state))panel+=btn('Request second opinion','opinionPreview',ref);
  panel+=saved?`<div class="guidance"><b>Saved local draft · ${esc(stamp(saved.date))}</b>
  <p>${d.stale?'New mail arrived. Review this older draft before using it.':'Check Outbox for eligibility and approval status.'}</p>
@@ -439,7 +440,7 @@ function downloadCSV(){
  link.download='unlisted-'+data.analytics.today+'.csv';link.click();setTimeout(()=>URL.revokeObjectURL(link.href),30000)
 }
 function releases(){
- const u=data.updates||{current:'0.24.0'};
+ const u=data.updates||{current:'0.24.1'};
  return `<div class="card"><div class="spread"><h2>Software updates</h2><span class="pill">Installed v${esc(u.current)}</span></div>
  <p>${u.failed?'Check failed. Try again later. ':''}${u.available?'Update available · v'+esc(u.latest):u.latest&&!u.failed?'Up to date':!u.checked?'No checks yet':''} ${u.checked?' · '+esc(stamp(u.checked)):''}</p>
  <div class="flex">${btn('Check now','checkRelease')}${btn(u.automatic?'Disable daily checks':'Enable daily checks','watchRelease',u.automatic?'off':'on')}<a style="color:var(--accent)" href="https://github.com/erbmur/unlisted-app/releases/latest" target="_blank" rel="noreferrer">View release ↗</a></div>
@@ -484,7 +485,7 @@ function settings(){
  ${data.preview?field('password','App password (leave blank to retest)','','password','autocomplete="new-password"')+'<p>Uses SMTP and IMAP login only. Stores the key on this host after success. Use HTTPS or an SSH tunnel.</p><button>Test and save</button>':btn('Check inbox','sync')}</form></div></div>
  `;
  const system=`<div class="pair"><div class="card"><h2>Snapshots</h2><p>Local records, including correspondence. Credentials are separate.</p>${btn('Create snapshot','backup')}${data.backups.map(x=>`<div class="event spread"><small>${esc(x)}</small>${data.preview?btn('Restore','restore',x):''}</div>`).join('')}</div>
- <div class="card"><h2>System</h2><p>Unlisted 0.24.0 · Read-only MCP and report key</p><code>SHA-256 · ${esc(data.fingerprint)}</code><div class="flex actions">${btn('Rotate key','rotate')}${btn('Refresh directory','refresh')}</div><p>Refreshing the registry may change brokers and draft recipients.</p></div></div>
+ <div class="card"><h2>System</h2><p>Unlisted 0.24.1 · Read-only MCP and report key</p><code>SHA-256 · ${esc(data.fingerprint)}</code><div class="flex actions">${btn('Rotate key','rotate')}${btn('Refresh directory','refresh')}</div><p>Refreshing the registry may change brokers and draft recipients.</p></div></div>
  <div class="card"><h2>Mailbox jobs</h2>${data.jobs.length?data.jobs.map(x=>'<details><summary>'+esc(stamp(x.started)+' • '+x.stage)+'</summary><pre>'+esc(JSON.stringify(x,null,2))+'</pre></details>').join(''):'No jobs recorded in this instance.'}</div>`;
  return panelSet('Settings',[
   ['profile','Profile & Gmail',profile+account],
@@ -613,14 +614,30 @@ function opinionPanel(x,ref,canClose){
 function closeChoice(op,key,kind,ref){
  return `<span data-kind="${esc(kind)}" data-key="${esc(key)}">${btn('Accept and close — '+outcomeNames[kind],op,ref,'primary')}</span>`
 }
+async function manualLink(ref){
+ const d=await api('/api/action',{op:'detail',ref});
+ const kind=d.opinion?.manual,m=d.incoming.at(-1);
+ if(!kind||!m||data.preview||d.queue.length||!['sent','acknowledged'].includes(d.state))return openRow(ref);
+ openedRevision=d.revision;
+ const broker=data.items.find(x=>x.ref===ref)?.broker||ref;
+ show(`<small>${esc(ref)}</small><h2>${esc(broker)}</h2>
+ <p>${esc(d.opinion.reason)}</p>
+ <div class="conversation"><details class="incoming" open><summary>Original reply</summary>
+ <p>${esc(m.sender)}</p><b>${esc(m.subject)}</b><pre>${esc(m.body)}</pre></details></div>
+ <p>Only record this outcome if the sender and full message confirm it and no action is required. This stops reminders and normal mailbox housekeeping applies.</p>
+ <div class="flex"><button type="button" data-c="outcome" data-v="${esc(kind)}" data-ref="${esc(ref)}" data-check="${esc(d.check)}" data-domain="">Manually record · ${esc(outcomeNames[kind])}</button>
+ ${btn('Keep open','open',ref)}</div>`)
+}
 function showReprocess({rows,reviews=[]},focusAI=false){
  const list=reviews.filter(x=>!x.blocked.length);
+ const manual=reviews.filter(x=>x.opinion?.manual);
  show(`<h2>${focusAI?'Reanalyse outstanding reviews':'Reprocess existing conversations'}</h2>
  <p>${reviews.length} outstanding · ${rows.length} eligible for confirmation · ${list.length} eligible for independent review</p>
  <p>Python uses saved evidence locally. Select outcomes to close or choose replies for a separate AI check. Nothing is selected by default.</p>
  ${rows.length?'<h3>Ready for your confirmation</h3>':''}
  ${rows.map(x=>`<div class="event spread"><label><input type="checkbox" name="settle" value="${esc(x.token)}"> ${esc(x.broker)} · ${esc(outcomeNames[x.kind])} · ${['consensus','link'].includes(x.basis)?esc(x.reason):x.basis==='explicit'?'Explicit no-record statement':x.basis==='corroborated'?'DKIM and thread matched':'Follow-up after refusal'}</label>${btn(x.ref,'open',x.ref,'link')}</div>`).join('')}
  ${rows.length?'<p>Existing mailbox housekeeping applies to closed requests. No mail will be sent.</p>'+btn('Apply selected outcomes','reprocessApply','','primary'):'<p>No outcomes ready to apply.</p>'}
+ ${manual.length?'<h3>Manual decisions</h3><p>Check the original before recording an outcome. A new AI review is optional.</p>'+manual.map(x=>'<div class="event spread"><b>'+esc(x.broker)+'</b>'+btn('Review original and decide','manualLink',x.ref)+'</div>').join(''):''}
  <h3>Outstanding reviews</h3>
  ${list.length?'<p>Tick up to 20 replies below. Preview the redacted text and both destinations before sending it to your models.</p>':''}
  ${reviews.map(x=>`<div class="event"><div class="spread"><b>${esc(x.broker)}</b>${btn(x.ref,'open',x.ref,'link')}</div>
@@ -826,6 +843,7 @@ document.addEventListener('click',e=>{
   if(!confirm('Have you checked the sender and original reply for '+v+'? This is a manual decision, including when the AI used edited text. Close as “'+outcomeNames[kind]+'”? Reminders stop and existing mailbox housekeeping applies. No email will be sent.'))return;
   return change(c,{ref:v,id:key,kind,confirmed:true,revision:openedRevision})
  }
+ if(c==='manualLink')return manualLink(v);
  if(c==='reprocessApply'){
   const tokens=Array.from(id('detail').querySelectorAll('[name=settle]:checked'),x=>x.value);
   if(!tokens.length||tokens.length>100)throw Error('Select between 1 and 100 outcomes.');

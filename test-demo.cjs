@@ -18,6 +18,14 @@ query='contact@example.org';mailRows();assert.equal((nodes.list.innerHTML.match(
 data.preview=false;const stepView=stepPanel({steps:{}},data.items[1],false);assert(stepView.includes('Email verified')&&stepView.includes('Form submitted'));assert(!stepPanel({steps:{}},data.items[1],true).includes('recordStep'));data.preview=true;
 const fixture=data.details[data.items[0].ref];fixture.incoming[0].body='<img src=x onerror=alert(1)>';await openRow(data.items[0].ref);
 assert(nodes.detail.innerHTML.includes('&lt;img'));assert(!nodes.detail.innerHTML.includes('<img'));
+const manualFixture={...fixture,queue:[],state:'sent',check:'check-241',opinion:{manual:'no_record',reason:'Check the footer'}};
+data.details[data.items[0].ref]=manualFixture;data.preview=false;
+showReprocess({rows:[],reviews:[{broker:'Example',ref:data.items[0].ref,blocked:[],reasons:[],opinion:manualFixture.opinion}]});
+assert(nodes.detail.innerHTML.includes('data-c="manualLink"'));
+await manualLink(data.items[0].ref);
+assert(nodes.detail.innerHTML.includes('Manually record · No records held')&&nodes.detail.innerHTML.includes('data-check="check-241"'));
+assert(nodes.detail.innerHTML.includes('&lt;img')&&!nodes.detail.innerHTML.includes('<img'));
+data.details[data.items[0].ref]=fixture;data.preview=true;
 go('Directory'); query="orchid";list();assert(nodes.list.innerHTML.includes('Orchid Index'))
 go('Settings');assert(nodes.content.innerHTML.includes('Schedule')||nodes.content.innerHTML.includes('schedule'))
 go('Automation');assert(nodes.content.innerHTML.includes('Draft only')&&nodes.content.innerHTML.includes('Dry run'));go('Outbox');await loadPlan();assert(nodes.content.innerHTML.includes('AI reply approvals')&&nodes.content.innerHTML.includes('Redwood Ledger'))
